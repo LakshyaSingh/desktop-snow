@@ -24,7 +24,18 @@ Everything is click-through, so it never gets in the way.
 
 ## Install
 
-You need **macOS 14 or later** and **Xcode 26 or later** (for the layered app icon).
+**[Download Desktop Snow](https://github.com/LakshyaSingh/desktop-snow/releases/latest)** for macOS 14 or later, on Apple silicon or Intel.
+
+1. Open the `.dmg` and drag **Desktop Snow** into **Applications**.
+2. Open it. The first time, macOS will say it can't check the app, because it isn't notarized by Apple (that needs a paid developer account). Click **Done**.
+3. Go to **System Settings › Privacy & Security**, scroll down and click **Open Anyway**.
+
+You only need to do that once. A snowflake then appears in your menu bar.
+
+<details>
+<summary>Or build it yourself</summary>
+
+You need Xcode 26 or later (for the layered app icon).
 
 ```bash
 git clone https://github.com/LakshyaSingh/desktop-snow.git
@@ -33,7 +44,9 @@ cd desktop-snow
 open ~/Applications/"Desktop Snow.app"
 ```
 
-`build.sh` compiles the app and puts it in the Applications folder inside your home folder, replacing any copy already there.
+`build.sh` puts the app in the Applications folder inside your home folder, replacing any copy already there. `./make-dmg.sh` makes the disk image.
+
+</details>
 
 ## Using it
 
