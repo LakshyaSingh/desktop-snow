@@ -1,0 +1,84 @@
+<p align="center"><img src="docs/icon.png" width="112" alt="Desktop Snow icon"></p>
+<h1 align="center">Desktop Snow</h1>
+<p align="center">A little winter for your Mac. Snow falls over your desktop, settles on your windows,<br>and every so often Santa flies by.</p>
+
+<p align="center"><img src="docs/hero.jpg" alt="Snow falling over a desktop with string lights, frosted corners, a snow-topped window and Santa's sleigh crossing the sky"></p>
+
+## What it does
+
+- **Snow with real weather.** A breeze that comes and goes, and gusts that sweep across the screen. It keeps falling while you switch Spaces.
+- **Snowdrifts.** Flakes settle along the tops of your windows. Shake a window and the snow slides off; close it and the lot comes down.
+- **Santa.** A gilded sleigh and eight galloping reindeer, with sleigh bells and a "Ho ho ho!". He visits more often on Christmas Eve.
+- **Frost.** Ice creeps in from the corners. Wipe it away with your pointer and it slowly freezes over again.
+- **String lights** under the menu bar that twinkle, and swing out of the way of your pointer.
+- **Snow inside your wallpaper.** Flakes pass *behind* whatever stands in the foreground of the picture.
+- **Fireworks** at midnight on New Year's Eve, or whenever you like.
+
+Everything is click-through, so it never gets in the way.
+
+<p align="center"><img src="docs/santa.gif" alt="Santa's sleigh pulled by galloping reindeer"></p>
+
+| Frost | Snowdrifts | Fireworks |
+| :---: | :---: | :---: |
+| ![Feathery frost in a corner of the screen](docs/frost.jpg) | ![Snow lying along the top of a window](docs/drifts.jpg) | ![Fireworks bursting over a dimmed desktop](docs/fireworks.jpg) |
+
+## Install
+
+You need **macOS 14 or later** and **Xcode 26 or later** (for the layered app icon).
+
+```bash
+git clone https://github.com/LakshyaSingh/desktop-snow.git
+cd desktop-snow
+./build.sh
+open ~/Applications/"Desktop Snow.app"
+```
+
+`build.sh` compiles the app and puts it in the Applications folder inside your home folder, replacing any copy already there.
+
+## Using it
+
+**Click** the snowflake in the menu bar to turn the snow on or off. **Right-click** it for everything else.
+
+<p align="center"><img src="docs/menu.jpg" width="640" alt="The menu, in light and dark mode"></p>
+
+## Easy on your Mac
+
+Snow is slow, so there's no need to work hard at it.
+
+- **It mostly sleeps.** Paths for the flakes are planned a second or two ahead and handed to macOS to animate. The app itself wakes about twice a second and uses around 1% of a CPU core on an M5 Pro.
+- **It draws at 60 frames a second,** not 120. In testing that cut graphics power for plain snow from about 0.24 W to 0.14 W.
+- **It eases off on battery,** in Low Power Mode or when the Mac runs hot: fewer flakes, 30 frames a second, steady lights.
+- **It stops completely** when the screen is asleep or locked.
+
+## Privacy
+
+It has no network code and collects nothing. To let snow settle, it reads the *positions* of your windows, never what's in them, and it asks for no special permissions. The wallpaper's foreground is found on your Mac with Apple's Vision framework. It keeps a small log of its own events in `~/Library/Logs/DesktopSnow.log`.
+
+## How it's made
+
+It's plain Swift with no dependencies. Most of the art is made by code too:
+
+| | |
+| --- | --- |
+| **Santa's team** | Sculpted as 3D shapes in a Metal shader ([`art/scene.metal`](art/scene.metal)) and rendered to a 20-frame gallop |
+| **Frost** | *Grown*, by simulating ice crystals freezing in from the edges of a cold pane ([`art/frost.metal`](art/frost.metal)) |
+| **Fireworks** | Every star follows its own path, with drag and gravity ([`Fireworks.swift`](Sources/Fireworks.swift)) |
+| **Icon** | Layers for Icon Composer, written by [`make-icon.mjs`](make-icon.mjs) |
+
+[`art/README.md`](art/README.md) explains how to make your own reindeer or frost.
+
+One thing to know: to keep snow falling smoothly through a Space switch, [`OverlaySpace`](Sources/main.swift) uses a private macOS feature. If a future macOS removes it, the app falls back to ordinary windows. It also means the app couldn't go on the Mac App Store as it is.
+
+## Credits
+
+The sounds are real recordings, all public domain or CC0. Thank you to:
+
+- **Joseph Sardin** ([BigSoundBank](https://bigsoundbank.com)) for Santa's laugh
+- **The Midnite Wolf** for the sleigh bells
+- **lezer** and **stephan** (PDSounds) for the fireworks
+
+Details are in [`art/sounds/CREDITS.md`](art/sounds/CREDITS.md). Built with [Claude Code](https://claude.com/claude-code).
+
+## Licence
+
+[MIT](LICENSE). The sounds are public domain or CC0.
