@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 APP="build/Desktop Snow.app"
 rm -rf build && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 xcrun actool AppIcon.icon --compile "$APP/Contents/Resources" --platform macosx --minimum-deployment-target 14.0 --app-icon AppIcon --output-partial-info-plist build/icon-partial.plist >/dev/null
-cp art/sprites/*.png art/sounds/*.m4a art/ice/*.png "$APP/Contents/Resources/"
+cp art/sprites/*.png art/tree/*.png art/sounds/*.m4a art/ice/*.png "$APP/Contents/Resources/"
 for arch in arm64 x86_64; do
   swiftc -O -swift-version 5 -target "$arch-apple-macosx14.0" -parse-as-library Sources/*.swift -o "build/DesktopSnow-$arch" &
 done
@@ -21,7 +21,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleIdentifier</key><string>local.desktopsnow</string>
   <key>CFBundleExecutable</key><string>DesktopSnow</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>2.6</string>
+  <key>CFBundleShortVersionString</key><string>2.8</string>
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>

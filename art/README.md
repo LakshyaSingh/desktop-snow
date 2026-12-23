@@ -9,6 +9,14 @@ app plays. To change it, edit those files and run, from this folder:
     sips -Z 560 /tmp/sleigh-00.png --out sprites/sleigh-00.png
     for f in /tmp/deer-??.png; do sips -Z 480 $f --out sprites/; done
 
+The Christmas tree is `blender/tree.py`: once with its lights off, and three times with
+them on, each with a different third of the bulbs at their brightest, so the app can fade
+between them. `glow.py` adds the soft glow; it needs ffmpeg and Python with NumPy.
+
+    LIT=off film tree 1100 110 /tmp/tree-off.png
+    for i in 0 1 2; do LIT=$i film tree 1100 110 /tmp/lit-$i.png; python3 blender/glow.py /tmp/lit-$i.png /tmp/tree-lit-$i.png; done
+    for f in /tmp/tree-*.png; do sips -Z 786 $f --out tree/; done
+
 The first, simpler team is still here in `scene.metal`; `render.swift` renders it.
 
 The frost is grown, not drawn: `frost.metal` simulates ice crystals freezing in from

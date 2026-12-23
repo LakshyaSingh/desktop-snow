@@ -1,0 +1,120 @@
+import AppKit
+
+/// A Christmas tree standing in the bottom-right corner of the desktop, behind
+/// every app window: beside the Dock its foot peeks out, and on the desktop all
+/// of it shows. A click switches its lights on or off.
+@MainActor
+final class Tree {
+    private static let height: CGFloat = 340
+    private static let off = asset("tree-off"), lit = (0..<3).compactMap { asset("tree-lit-\($0)") }
+
+    static var outline: CGImage? { off }
+    /// Where it stands on a screen of this size.
+    static func place(on screen: CGSize) -> CGRect {
+        guard let off else { return .zero }
+        let width = height * CGFloat(off.width) / CGFloat(off.height)
+        return CGRect(x: screen.width - width - 10, y: 0, width: width, height: height)
+    }
+
+    private let screen: NSScreen
+    let frame: CGRect // of the screen
+    private var window: NSPanel?
+    private var lights = CALayer()
+    var clicked: () -> Void = {}
+    var isLit: Bool { didSet { if isLit != oldValue { switchLights() } } }
+    var twinkles = true { didSet { if twinkles != oldValue { twinkle() } } } // steady when saving battery
+
+    init(screen: NSScreen, isLit: Bool) { (self.screen, frame, self.isLit) = (screen, screen.frame, isLit) }
+
+    /// Puts the tree up in a fresh window; see SnowController.spaceChanged.
+    func open() {
+        guard let off = Self.off else { return }
+        let old = window, place = Self.place(on: frame.size).offsetBy(dx: frame.minX, dy: frame.minY), size = place.size
+        let w = NSPanel(contentRect: place, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        w.isOpaque = false
+        w.backgroundColor = .clear
+        w.hasShadow = false
+        w.hidesOnDeactivate = false
+        w.isReleasedWhenClosed = false
+        w.animationBehavior = .none
+        w.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+        w.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
+        let view = TreeView(frame: CGRect(origin: .zero, size: size), outline: off)
+        view.clicked = { [weak self] in self?.clicked() }
+        view.wantsLayer = true
+        let whole = view.bounds
+        quietly {
+            func layer(_ image: CGImage) -> CALayer {
+                let l = CALayer()
+                (l.contents, l.frame, l.contentsGravity, l.minificationFilter) = (image, whole, .resizeAspect, .trilinear)
+                return l
+            }
+            view.layer?.addSublayer(layer(off))
+            lights = CALayer()
+            lights.frame = view.bounds
+            lights.opacity = isLit ? 1 : 0
+            Self.lit.forEach { lights.addSublayer(layer($0)) }
+            view.layer?.addSublayer(lights)
+            twinkle()
+        }
+        w.contentView = view
+        w.setFrame(place, display: false)
+        w.orderFrontRegardless()
+        window = w
+        if let old { DispatchQueue.main.async { old.orderOut(nil) } }
+    }
+
+    func close() { window?.orderOut(nil); window = nil }
+
+    /// The strings catch with a flicker, and go out in one soft fade.
+    private func switchLights() {
+        let a = CAKeyframeAnimation(keyPath: "opacity")
+        a.values = isLit ? [0, 0.7, 0.35, 1] : [1, 0]
+        a.duration = isLit ? 0.7 : 0.35
+        quietly { lights.opacity = isLit ? 1 : 0 }
+        lights.add(a, forKey: "switch")
+        twinkle()
+    }
+
+    /// Each picture has a different third of the bulbs at their brightest;
+    /// fading between them needs nothing from the app once it has started.
+    private func twinkle() {
+        for (i, l) in (lights.sublayers ?? []).enumerated() where i > 0 {
+            l.removeAnimation(forKey: "twinkle")
+            quietly { l.opacity = i == 1 ? 0.5 : 0.33 }
+            guard isLit, twinkles else { continue }
+            let a = CABasicAnimation(keyPath: "opacity")
+            (a.fromValue, a.toValue) = (0, 1)
+            (a.duration, a.autoreverses, a.repeatCount) = (i == 1 ? 1.7 : 2.6, true, .infinity)
+            a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            a.limit(to: 20) // slow fades look the same
+            l.add(a, forKey: "twinkle")
+        }
+    }
+
+    var number: Int? { window?.windowNumber }
+}
+
+/// Takes clicks on the tree itself, not on the empty corners round it.
+private final class TreeView: NSView {
+    var clicked: () -> Void = {}
+    private let outline: NSBitmapImageRep
+
+    init(frame: CGRect, outline: CGImage) {
+        self.outline = NSBitmapImageRep(cgImage: outline)
+        super.init(frame: frame)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel("Christmas tree")
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let p = convert(point, from: superview), k = CGFloat(outline.pixelsWide) / bounds.width
+        let c = outline.colorAt(x: Int(p.x * k), y: Int((bounds.height - p.y) * k))
+        return (c?.alphaComponent ?? 0) > 0.2 ? self : nil
+    }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) { clicked() }
+    override func accessibilityPerformPress() -> Bool { clicked(); return true }
+}

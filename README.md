@@ -2,13 +2,14 @@
 <h1 align="center">Desktop Snow</h1>
 <p align="center">A little winter for your Mac. Snow falls over your desktop, settles on your windows,<br>and every so often Santa flies by.</p>
 
-<p align="center"><img src="docs/hero.jpg" alt="Snow falling over a desktop with string lights, frosted corners, a snow-topped window and Santa's sleigh crossing the sky"></p>
+<p align="center"><img src="docs/hero.jpg" alt="Snow falling over a desktop with string lights, frosted corners, a snow-topped window, a lit Christmas tree and Santa's sleigh crossing the sky"></p>
 
 ## What it does
 
 - **Snow with real weather.** A breeze that comes and goes, and gusts that sweep across the screen. It keeps falling while you switch Spaces.
 - **Snowdrifts.** Flakes settle along the tops of your windows, even ones that fill the screen. Shake a window and the snow slides off; close it and the lot comes down.
 - **Santa.** A gilded sleigh and four galloping reindeer, with sleigh bells and a "Ho ho ho!". He visits more often on Christmas Eve.
+- **A Christmas tree** in the corner of your desktop. It stays behind your windows, its presents peeking out beside the Dock. Click it to light it up.
 - **Frost.** Ice creeps in from the corners. Wipe it away with your pointer and it slowly freezes over again.
 - **String lights** under the menu bar that twinkle, and swing out of the way of your pointer.
 - **Snow inside your wallpaper.** Flakes pass *behind* whatever stands in the foreground of the picture.
@@ -18,9 +19,11 @@ Everything is click-through, so it never gets in the way.
 
 <p align="center"><img src="docs/santa.gif" alt="Santa's sleigh pulled by galloping reindeer"></p>
 
-| Frost | Snowdrifts | Fireworks |
-| :---: | :---: | :---: |
-| ![Feathery frost in a corner of the screen](docs/frost.jpg) | ![Snow lying along the top of a window](docs/drifts.jpg) | ![Fireworks bursting over a dimmed desktop](docs/fireworks.jpg) |
+| Christmas tree | Snowdrifts |
+| :---: | :---: |
+| ![A lit Christmas tree with presents in the corner of the desktop](docs/tree.jpg) | ![Snow lying along the top of a window](docs/drifts.jpg) |
+| **Frost** | **Fireworks** |
+| ![Feathery frost in a corner of the screen](docs/frost.jpg) | ![Fireworks bursting over a dimmed desktop](docs/fireworks.jpg) |
 
 ## Install
 
@@ -34,7 +37,9 @@ You only need to do that once. A snowflake then appears in your menu bar.
 
 ## Using it
 
-**Click** the snowflake in the menu bar to turn everything on or off. **Right-click** it for the options, where you can also stop just the falling snow and keep the lights, Santa and the rest.
+**Click** the snowflake in the menu bar to turn everything on or off. **Right-click** it to choose what you'd like: snow, frost, lights, the tree and Santa each have their own tile.
+
+Under **Options**, pick **Desktop only** to keep the falling snow and frost behind your windows. Snow still settles on top of them, and Santa still flies in front.
 
 <p align="center"><img src="docs/menu.jpg" width="640" alt="The menu, in light and dark mode"></p>
 
@@ -58,6 +63,7 @@ It's plain Swift with no dependencies. Most of the art is made by code too:
 | | |
 | --- | --- |
 | **Santa's team** | Sculpted in 3D, with fur grown hair by hair, and rendered in Blender ([`art/blender`](art/blender)) to a 20-frame gallop |
+| **Christmas tree** | Also Blender: 1.4 million needles, 330 fairy lights and six presents ([`tree.py`](art/blender/tree.py)) |
 | **Frost** | *Grown*, by simulating ice crystals freezing in from the edges of a cold pane ([`art/frost.metal`](art/frost.metal)) |
 | **Fireworks** | Every star follows its own path, with drag and gravity ([`Fireworks.swift`](Sources/Fireworks.swift)) |
 | **Icon** | Layers for Icon Composer, written by [`make-icon.mjs`](make-icon.mjs) |

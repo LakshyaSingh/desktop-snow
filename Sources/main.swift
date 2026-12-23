@@ -421,10 +421,11 @@ final class Decor {
     var piles: Piles?, lights: Lights?, santa: Santa?, frost: Frost?, fireworks: Fireworks?
     init(size: CGSize) { self.size = size }
 
-    func install(in view: SnowView) {
+    /// `back` is the desktop's own view when the snow and frost stay behind windows.
+    func install(in view: SnowView, back: SnowView) {
         quietly {
             fireworks?.install(in: view.decorations)
-            frost?.install(in: view.decorations)
+            frost?.install(in: back.decorations)
             santa?.install(in: view.decorations)
             piles?.install(in: view.decorations)
             lights?.install(in: view.decorations)
@@ -435,10 +436,12 @@ final class Decor {
 @MainActor
 final class SnowController: ObservableObject {
     private let defaults = UserDefaults.standard
-    private var windows: [SnowWindow] = []
+    private var windows: [SnowWindow] = [] // the falling snow, and the decorations when it falls everywhere
+    private var fronts: [SnowWindow] = [] // the decorations, when the snow stays on the desktop
     private var fields: [CGDirectDisplayID: SnowField] = [:]
     private var decor: [CGDirectDisplayID: Decor] = [:]
     private var desktops: [CGDirectDisplayID: WallpaperSnow] = [:]
+    private var trees: [CGDirectDisplayID: Tree] = [:]
     private let wind = Wind()
     private var timer: Timer?
     private var chase: Timer? // follows a window being dragged
@@ -457,6 +460,8 @@ final class SnowController: ObservableObject {
     @Published var hasPiles: Bool { didSet { defaults.set(hasPiles, forKey: "piles"); rebuild() } }
     @Published var hasLights: Bool { didSet { defaults.set(hasLights, forKey: "lights"); rebuild() } }
     @Published var hasSanta: Bool { didSet { defaults.set(hasSanta, forKey: "santa"); rebuild() } }
+    @Published var hasTree: Bool { didSet { defaults.set(hasTree, forKey: "tree"); rebuild() } }
+    private var isTreeLit: Bool { didSet { defaults.set(isTreeLit, forKey: "treeLit"); trees.values.forEach { $0.isLit = isTreeLit } } }
     @Published var hasFireworks: Bool { didSet { defaults.set(hasFireworks, forKey: "fireworks"); rebuild() } }
     @Published var hasSounds: Bool { didSet { defaults.set(hasSounds, forKey: "sounds"); if !hasSounds { hush() }; chooseSpeaker() } }
     private func hush() { decor.values.forEach { $0.fireworks?.hush(); $0.santa?.hush() } }
@@ -467,6 +472,8 @@ final class SnowController: ObservableObject {
     private lazy var overlay = OverlaySpace()
     @Published var opensAtLogin = SMAppService.mainApp.status == .enabled
     @Published var loginError: String?
+    /// The menu's little scene only moves while someone can see it.
+    @Published var isMenuOpen = false
 
     init() {
         let d = UserDefaults.standard
@@ -479,6 +486,8 @@ final class SnowController: ObservableObject {
         hasPiles = flag("piles")
         hasLights = flag("lights")
         hasSanta = flag("santa")
+        hasTree = flag("tree")
+        isTreeLit = d.bool(forKey: "treeLit")
         hasFrost = flag("frost")
         hasFireworks = flag("fireworks")
         hasSounds = flag("sounds")
@@ -507,13 +516,10 @@ final class SnowController: ObservableObject {
     /// Off, or nobody can see the screen.
     private var isRunning: Bool { isSnowing && !power.isAway }
 
-    private var level: NSWindow.Level {
-        behindWindows
-            // Just above the desktop icons, under every app window.
-            ? NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
-            // Above every window and the menu bar, so snow falls from the very top.
-            : NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.statusWindow)) + 1)
-    }
+    /// Above the desktop icons and the tree, under every app window.
+    private static let low = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 2)
+    /// Above every window and the menu bar, so snow falls from the very top.
+    private static let high = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.statusWindow)) + 1)
 
     // MARK: Running
 
@@ -561,13 +567,14 @@ final class SnowController: ObservableObject {
     /// Reads where windows are. True if any of them moved.
     @discardableResult
     private func lookAtWindows(spaceChanged: Bool = false) -> Bool {
-        guard hasPiles || hasLights else { return false }
+        guard hasPiles || hasLights || (hasTree && hasFrost) else { return false }
         let now = CACurrentMediaTime()
         lastLook = now
         var any = false
         for screen in NSScreen.screens {
             guard let d = decor[screen.displayID] else { continue }
             let desktop = Desktop.read(screen)
+            d.frost?.see(behindWindows ? [] : desktop.windows.map(\.rect)) // behind them, it needn't care
             d.lights?.isHidden = desktop.menuBar == 0 // a full-screen app is in front
             guard let moved = d.piles?.update(desktop, now: now, spaceChanged: spaceChanged), !moved.isEmpty else { continue }
             any = true
@@ -641,22 +648,32 @@ final class SnowController: ObservableObject {
         activity = nil
     }
 
-    /// Fresh windows showing the current scene exactly where it is.
-    private func makeWindows() -> [SnowWindow] {
-        NSScreen.screens.compactMap { screen in
-            guard let field = fields[screen.displayID] else { return nil }
-            let w = SnowWindow(screen: screen)
-            w.level = level
-            decor[screen.displayID]?.install(in: w.snow)
-            w.snow.show(field, fps: fps)
-            if !behindWindows, overlay != nil {
-                w.collectionBehavior = [.stationary, .fullScreenAuxiliary, .ignoresCycle]
+    /// Fresh windows showing the current scene exactly where it is. The
+    /// lights, Santa and settled snow are always in front; falling snow and
+    /// frost may stay on the desktop.
+    private func makeWindows() {
+        (windows, fronts) = ([], [])
+        for screen in NSScreen.screens {
+            guard let field = fields[screen.displayID] else { continue }
+            let front = SnowWindow(screen: screen)
+            front.level = Self.high
+            if behindWindows {
+                let back = SnowWindow(screen: screen)
+                back.level = Self.low
+                decor[screen.displayID]?.install(in: front.snow, back: back.snow)
+                back.snow.show(field, fps: fps)
+                back.orderFrontRegardless()
+                windows.append(back)
+                fronts.append(front)
+            } else {
+                decor[screen.displayID]?.install(in: front.snow, back: front.snow)
+                front.snow.show(field, fps: fps)
+                windows.append(front)
             }
-            w.orderFrontRegardless()
-            // "Everywhere" snow lives in the overlay space so Space switches
-            // don't hide it; "Desktop only" stays with the wallpaper.
-            if !behindWindows { overlay?.add(w) }
-            return w
+            // The front lives in the overlay space, so Space switches don't hide it.
+            if overlay != nil { front.collectionBehavior = [.stationary, .fullScreenAuxiliary, .ignoresCycle] }
+            front.orderFrontRegardless()
+            overlay?.add(front)
         }
     }
 
@@ -667,21 +684,32 @@ final class SnowController: ObservableObject {
     /// Rebuilds after a setting, power or display change, keeping each
     /// screen's snowfall and decorations where it can.
     func rebuild() {
-        let old = windows
-        windows = []
+        let old = windows + fronts
+        (windows, fronts) = ([], [])
         guard isRunning else {
             stop()
             desktops.values.forEach { $0.close() }
+            trees.values.forEach { $0.close() }
             hush()
-            (fields, decor, desktops) = ([:], [:], [:])
+            (fields, decor, desktops, trees) = ([:], [:], [:], [:])
             return retire(old)
         }
         let screens = NSScreen.screens, ids = Set(screens.map(\.displayID))
         fields = fields.filter { ids.contains($0.key) }
         decor = decor.filter { ids.contains($0.key) }
         for (id, d) in desktops where !ids.contains(id) || !hasWallpaperSnow || !hasSnowfall || isSaving { d.close(); desktops[id] = nil }
+        for (id, t) in trees where !hasTree || !ids.contains(id) || t.frame != screens.first(where: { $0.displayID == id })?.frame { t.close(); trees[id] = nil }
         for screen in screens {
             let id = screen.displayID, size = screen.frame.size
+            if hasTree {
+                if trees[id] == nil {
+                    let t = Tree(screen: screen, isLit: isTreeLit)
+                    t.clicked = { [weak self] in self?.isTreeLit.toggle() }
+                    t.open()
+                    trees[id] = t
+                }
+                trees[id]?.twinkles = !isSaving
+            }
             if fields[id]?.size != size {
                 fields[id] = SnowField(size: size, amount: liveAmount, wind: wind, now: CACurrentMediaTime())
                 decor[id] = Decor(size: size)
@@ -695,6 +723,7 @@ final class SnowController: ObservableObject {
             d.lights = hasLights && barHeight > 0 ? d.lights ?? Lights(width: size.width, top: size.height - barHeight) : nil
             d.santa = hasSanta ? d.santa ?? Santa(size: size) : nil
             d.frost = hasFrost ? d.frost ?? Frost(size: size) : nil
+            d.frost?.tree = hasTree ? Tree.place(on: size) : nil
             d.lights?.twinkles = !isSaving
             d.piles?.fps = fps
             d.santa?.fps = fps
@@ -710,7 +739,7 @@ final class SnowController: ObservableObject {
         }
         chooseSpeaker()
         lookAtWindows()
-        windows = makeWindows()
+        makeWindows()
         start()
         retire(old)
     }
@@ -727,9 +756,10 @@ final class SnowController: ObservableObject {
     private func spaceChanged() {
         guard isRunning else { return }
         lookAtWindows(spaceChanged: true)
-        let old = windows
-        windows = makeWindows()
+        let old = windows + fronts
+        makeWindows()
         desktops.values.forEach { $0.spaceChanged() }
+        trees.values.forEach { $0.open() }
         SnowLog.write("space changed")
         DispatchQueue.main.async { [weak self] in self?.retire(old) }
     }
@@ -768,7 +798,7 @@ struct DesktopSnowApp: App {
 /// The menu bar icon: a click turns everything on or off, a right-click (or
 /// Control-click) opens the options panel.
 @MainActor
-final class StatusBarController: NSObject, NSApplicationDelegate {
+final class StatusBarController: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var snow: SnowController!
     private var item: NSStatusItem!
     private let popover = NSPopover()
@@ -787,9 +817,13 @@ final class StatusBarController: NSObject, NSApplicationDelegate {
         panel.sizingOptions = .preferredContentSize
         popover.contentViewController = panel
         popover.behavior = .transient
+        popover.delegate = self
         popover.animates = true
         watch = snow.$isSnowing.sink { [weak self] on in self?.showIcon(snowing: on) }
     }
+
+    func popoverWillShow(_ notification: Notification) { snow.isMenuOpen = true }
+    func popoverDidClose(_ notification: Notification) { snow.isMenuOpen = false }
 
     private func showIcon(snowing: Bool) {
         let image = NSImage(systemSymbolName: snowing ? "snowflake" : "snowflake.slash",

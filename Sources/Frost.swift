@@ -9,13 +9,16 @@ final class Frost {
     nonisolated private static let scale: CGFloat = 2
 
     private final class Tile {
-        let frame: CGRect, pristine: CGImage, ctx: CGContext
+        let frame: CGRect, whole: CGImage, ctx: CGContext
+        var parted: CGImage? // the same ice, kept off the tree
+        var isParted = false
+        var pristine: CGImage { isParted ? parted ?? whole : whole }
         var thaw = 0 // steps left until frozen over again
         var layer = CALayer()
         init?(frame: CGRect, pristine: CGImage) {
             guard let c = CGContext(data: nil, width: pristine.width, height: pristine.height, bitsPerComponent: 8, bytesPerRow: 0,
                                     space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-            (self.frame, self.pristine, ctx) = (frame, pristine, c)
+            (self.frame, whole, ctx) = (frame, pristine, c)
             c.scaleBy(x: CGFloat(pristine.width) / frame.width, y: CGFloat(pristine.height) / frame.height)
             c.draw(pristine, in: CGRect(origin: .zero, size: frame.size))
         }
@@ -64,12 +67,48 @@ final class Frost {
                 if let t = Tile(frame: trimmed, pristine: copy) { tiles.append(t) }
             }
         }
+        part()
         quietly { tiles.forEach(add) }
         let creep = CABasicAnimation(keyPath: "opacity")
         (creep.fromValue, creep.duration) = (0, 5)
         creep.limit(to: 20)
         root.allowsGroupOpacity = false // fade each tile, not a copy of the whole screen
         root.add(creep, forKey: "creep")
+    }
+
+    /// Where a Christmas tree stands. Ice keeps off it wherever it can be seen.
+    var tree: CGRect? { didSet { if tree != oldValue { part(); see(windows) } } }
+    private var windows: [CGRect] = []
+
+    private func part() {
+        for t in tiles {
+            t.parted = nil
+            guard let tree, let shape = Tree.outline, t.frame.intersects(tree.insetBy(dx: -20, dy: -20)) else { continue }
+            t.parted = drawImage(width: t.frame.width, height: t.frame.height, scale: Self.scale) { ctx in
+                ctx.draw(t.whole, in: CGRect(origin: .zero, size: t.frame.size))
+                ctx.setBlendMode(.destinationOut)
+                ctx.setShadow(offset: .zero, blur: 16 * Self.scale, color: CGColor(gray: 0, alpha: 1)) // a soft edge
+                for _ in 0..<2 { ctx.draw(shape, in: tree.offsetBy(dx: -t.frame.minX, dy: -t.frame.minY)) }
+            }
+        }
+    }
+
+    /// Takes in where windows are: over an app, which hides the tree, the ice stays whole.
+    func see(_ windows: [CGRect]) {
+        self.windows = windows
+        for t in tiles {
+            let middle = CGPoint(x: t.frame.midX, y: t.frame.midY)
+            let part = t.parted != nil && !windows.contains { $0.contains(middle) }
+            guard part != t.isParted else { continue }
+            t.isParted = part
+            t.thaw = 0
+            t.ctx.setBlendMode(.copy)
+            t.ctx.draw(t.pristine, in: CGRect(origin: .zero, size: t.frame.size))
+            let fade = CATransition()
+            (fade.type, fade.duration) = (.fade, 0.4)
+            t.layer.add(fade, forKey: "part")
+            quietly { t.layer.contents = t.pristine }
+        }
     }
 
     /// The pointer moved: melt a path between here and where it was.

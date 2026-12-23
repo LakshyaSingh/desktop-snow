@@ -3,17 +3,18 @@ import SwiftUI
 /// The options panel: a little winter window on top, controls below.
 struct SnowPanel: View {
     @EnvironmentObject var snow: SnowController
+    @State var showsOptions = false
 
     var body: some View {
         VStack(spacing: 0) {
-            WinterScene(isOn: snow.isSnowing, amount: snow.hasSnowfall ? snow.amount : nil)
+            WinterScene(isOn: snow.isSnowing, isSeen: snow.isMenuOpen, amount: snow.hasSnowfall ? snow.amount : nil)
                 .frame(height: 128)
                 .overlay(alignment: .bottom) { header }
             VStack(spacing: 14) {
                 Group {
-                    amount
-                    where_
                     decorations
+                    slider.padding(.horizontal, 4).disabled(!snow.hasSnowfall).opacity(snow.hasSnowfall ? 1 : 0.35)
+                        .animation(.easeInOut(duration: 0.25), value: snow.hasSnowfall)
                     HStack(spacing: 8) {
                         ActionButton(title: "Send Santa", action: snow.sendSanta) { SleighIcon() }
                             .disabled(!snow.hasSanta).opacity(snow.hasSanta ? 1 : 0.4)
@@ -28,6 +29,7 @@ struct SnowPanel: View {
                 .animation(.easeInOut(duration: 0.25), value: snow.isSnowing)
                 Divider().opacity(0.6)
                 footer
+                if showsOptions { options }
             }
             .padding(EdgeInsets(top: 14, leading: 14, bottom: 12, trailing: 14))
         }
@@ -39,28 +41,21 @@ struct SnowPanel: View {
         HStack(alignment: .bottom) {
             VStack(alignment: .leading, spacing: 1) {
                 Text("Desktop Snow").font(.system(size: 19, weight: .semibold, design: .rounded))
-                Text(snow.isSnowing ? snow.amountLabel : "Resting").font(.system(size: 12, weight: .medium, design: .rounded))
+                Text(snow.isSnowing ? snow.amountLabel : "Paused").font(.system(size: 12, weight: .medium, design: .rounded))
                     .opacity(0.85).contentTransition(.opacity)
             }
             .foregroundStyle(.white)
             .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
             Spacer()
-            Toggle("Desktop Snow", isOn: $snow.isSnowing).toggleStyle(.switch).labelsHidden().tint(Color(red: 0.36, green: 0.66, blue: 1))
+if !snow.isSnowing {
+                Button { snow.isSnowing = true } label: {
+                    Text("Turn on").font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(Color(red: 0.10, green: 0.20, blue: 0.42))
+                        .padding(.horizontal, 13).padding(.vertical, 6).background(Capsule().fill(.white)).contentShape(Capsule())
+                }
+                .buttonStyle(PressStyle())
+            }
         }
         .padding(EdgeInsets(top: 0, leading: 16, bottom: 12, trailing: 14))
-    }
-
-    private var amount: some View {
-        VStack(spacing: 8) {
-            HStack {
-                Text("Falling snow").font(.system(size: 13, weight: .semibold))
-                Spacer()
-                Toggle("Falling snow", isOn: $snow.hasSnowfall).toggleStyle(.switch).controlSize(.mini).labelsHidden().tint(Color(red: 0.36, green: 0.66, blue: 1))
-                    .help("Stop the falling snow and keep the lights, Santa and everything else")
-            }
-            slider.disabled(!snow.hasSnowfall).opacity(snow.hasSnowfall ? 1 : 0.35).animation(.easeInOut(duration: 0.25), value: snow.hasSnowfall)
-        }
-        .padding(.horizontal, 4)
     }
 
     private var slider: some View {
@@ -81,38 +76,49 @@ struct SnowPanel: View {
     }
 
     private var decorations: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
-            DecorTile(title: "Snowdrifts", symbol: "macwindow", tint: Color(red: 0.36, green: 0.64, blue: 0.98), isOn: $snow.hasPiles, help: "Snow settles on your windows")
-            DecorTile(title: "Lights", symbol: "lightbulb.fill", tint: Color(red: 0.98, green: 0.66, blue: 0.16), isOn: $snow.hasLights, help: "String lights under the menu bar")
+        HStack(spacing: 7) {
+            DecorTile(title: "Snow", symbol: "snowflake", tint: Color(red: 0.24, green: 0.55, blue: 0.98), isOn: $snow.hasSnowfall, help: "Falling snow")
             DecorTile(title: "Frost", symbol: "thermometer.snowflake", tint: Color(red: 0.25, green: 0.76, blue: 0.86), isOn: $snow.hasFrost, help: "Ice in the corners; wipe it away with the pointer")
-            DecorTile(title: "In wallpaper", symbol: "mountain.2.fill", tint: Color(red: 0.24, green: 0.70, blue: 0.45), isOn: $snow.hasWallpaperSnow, help: "Snow falls behind the subject of your wallpaper")
-                .disabled(!snow.hasSnowfall).opacity(snow.hasSnowfall ? 1 : 0.4)
+            DecorTile(title: "Lights", symbol: "lightbulb.fill", tint: Color(red: 0.98, green: 0.66, blue: 0.16), isOn: $snow.hasLights, help: "String lights under the menu bar")
+            DecorTile(title: "Tree", symbol: "fir", tint: Color(red: 0.16, green: 0.60, blue: 0.34), isOn: $snow.hasTree, help: "A Christmas tree on your desktop; click it to light it up")
             DecorTile(title: "Santa", symbol: "gift.fill", tint: Color(red: 0.89, green: 0.23, blue: 0.27), isOn: $snow.hasSanta, help: "Santa flies by now and then")
-            DecorTile(title: "New Year", symbol: "fireworks", tint: Color(red: 0.66, green: 0.40, blue: 0.96), isOn: $snow.hasFireworks, help: "Fireworks at midnight on New Year\u{2019}s Eve")
         }
     }
 
     private var footer: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                FooterChip(title: "Save battery", symbol: "leaf.fill", tint: .green, isOn: snow.savesBattery) { snow.savesBattery.toggle() }
-                    .help("Fewer flakes and frames when your Mac isn\u{2019}t plugged in")
-                FooterChip(title: "At login", symbol: "power", tint: .blue, isOn: snow.opensAtLogin) { snow.setOpensAtLogin(!snow.opensAtLogin) }
-                    .help("Open Desktop Snow when you log in")
-                Button { snow.hasSounds.toggle() } label: {
-                    Image(systemName: snow.hasSounds ? "speaker.wave.2.fill" : "speaker.slash.fill").font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(snow.hasSounds ? .orange : .secondary).frame(width: 30, height: 24)
-                        .background(Capsule().fill(snow.hasSounds ? Color.orange.opacity(0.15) : Color.primary.opacity(0.06))).contentShape(Capsule())
+        HStack {
+            Button { withAnimation(.easeInOut(duration: 0.2)) { showsOptions.toggle() } } label: {
+                HStack(spacing: 5) {
+                    Text("Options")
+                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).rotationEffect(.degrees(showsOptions ? 180 : 0))
                 }
-                .buttonStyle(PressStyle()).help(snow.hasSounds ? "Santa and firework sounds are on" : "Santa and firework sounds are off").accessibilityLabel("Santa and firework sounds")
-                Spacer(minLength: 0)
-                Button("Quit") { NSApp.terminate(nil) }
-                    .buttonStyle(.plain).font(.system(size: 11.5, weight: .medium)).foregroundStyle(.secondary).keyboardShortcut("q")
+                .contentShape(Rectangle())
             }
+            .accessibilityValue(showsOptions ? "Shown" : "Hidden")
+            Spacer()
+            Button("Quit") { NSApp.terminate(nil) }.keyboardShortcut("q")
+        }
+        .buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary).padding(.horizontal, 4)
+    }
+
+    /// Things people set once.
+    private var options: some View {
+        VStack(alignment: .leading, spacing: 11) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Snow and frost").font(.system(size: 12.5))
+                where_
+            }
+            OptionRow("Snow settles on windows", isOn: $snow.hasPiles)
+            OptionRow("Snow inside the wallpaper", isOn: $snow.hasWallpaperSnow)
+            OptionRow("Fireworks at New Year", isOn: $snow.hasFireworks)
+            OptionRow("Sounds", isOn: $snow.hasSounds)
+            OptionRow("Ease off on battery", isOn: $snow.savesBattery)
+            OptionRow("Open at login", isOn: Binding(get: { snow.opensAtLogin }, set: { snow.setOpensAtLogin($0) }))
             if let error = snow.loginError {
                 Text(error).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
+        .padding(.horizontal, 4)
     }
 }
 
@@ -120,11 +126,11 @@ struct SnowPanel: View {
 
 /// Hills, pines and a moon, with snow falling as heavily as it is outside.
 struct WinterScene: View {
-    let isOn: Bool
+    let isOn: Bool, isSeen: Bool
     let amount: Double? // nil when no snow is falling
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 24, paused: !isOn || amount == nil)) { time in
+        TimelineView(.animation(minimumInterval: 1 / 24, paused: !isOn || !isSeen || amount == nil)) { time in
             Canvas(opaque: true) { ctx, size in draw(&ctx, size, time.date.timeIntervalSinceReferenceDate) }
         }
         .saturation(isOn ? 1 : 0.35)
@@ -241,7 +247,8 @@ struct DecorTile: View {
     var body: some View {
         Button { isOn.toggle() } label: {
             VStack(spacing: 6) {
-                Image(systemName: symbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(isOn ? .white : Color.secondary)
+                Group { if symbol == "fir" { Fir().frame(width: 17, height: 20) } else { Image(systemName: symbol).font(.system(size: 15, weight: .semibold)) } }
+                    .foregroundStyle(isOn ? .white : Color.secondary)
                     .frame(width: 34, height: 34)
                     .background(Circle().fill(isOn ? AnyShapeStyle(tint.gradient) : AnyShapeStyle(Color.primary.opacity(0.10))))
                     .shadow(color: isOn ? tint.opacity(0.4) : .clear, radius: 4, y: 1)
@@ -257,6 +264,21 @@ struct DecorTile: View {
         .help(help)
         .accessibilityLabel(help)
         .accessibilityValue(isOn ? "On" : "Off")
+    }
+}
+
+/// SF Symbols has only broad-leaved trees.
+struct Fir: Shape {
+    func path(in r: CGRect) -> Path {
+        Path { p in
+            for (top, low, half) in [(0.0, 0.40, 0.27), (0.20, 0.64, 0.39), (0.42, 0.87, 0.50)] {
+                p.move(to: CGPoint(x: r.midX, y: r.minY + r.height * top))
+                p.addLine(to: CGPoint(x: r.midX + r.width * half, y: r.minY + r.height * low))
+                p.addLine(to: CGPoint(x: r.midX - r.width * half, y: r.minY + r.height * low))
+                p.closeSubpath()
+            }
+            p.addRect(CGRect(x: r.midX - r.width * 0.09, y: r.minY + r.height * 0.86, width: r.width * 0.18, height: r.height * 0.14))
+        }
     }
 }
 
@@ -284,18 +306,16 @@ struct SleighIcon: View {
     }
 }
 
-struct FooterChip: View {
-    let title: String, symbol: String, tint: Color, isOn: Bool
-    let action: () -> Void
+struct OptionRow: View {
+    let title: String
+    @Binding var isOn: Bool
+    init(_ title: String, isOn: Binding<Bool>) { (self.title, _isOn) = (title, isOn) }
     var body: some View {
-        Button(action: action) {
-            Label(title, systemImage: symbol).font(.system(size: 11, weight: .medium)).foregroundStyle(isOn ? tint : .secondary)
-                .padding(.horizontal, 8).padding(.vertical, 5)
-                .background(Capsule().fill(isOn ? tint.opacity(0.15) : Color.primary.opacity(0.06)))
-                .contentShape(Capsule())
+        HStack {
+            Text(title).font(.system(size: 12.5))
+            Spacer()
+            Toggle(title, isOn: $isOn).toggleStyle(.switch).controlSize(.mini).labelsHidden()
         }
-        .buttonStyle(PressStyle())
-        .accessibilityValue(isOn ? "On" : "Off")
     }
 }
 

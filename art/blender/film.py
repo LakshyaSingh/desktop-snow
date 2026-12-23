@@ -88,12 +88,16 @@ exec(open(f'{D}/{what}.py').read())
 print('hair %.1fs'%(time.time()-T0))
 # ── Camera and lamps (directions in model space)
 yaw,pitch=.60,.13; d=unit(np.array([-math.sin(yaw),-math.sin(pitch),math.cos(yaw)])); r=unit(np.cross(d,[0,1,0])); u=np.cross(r,d)
-c,width,H={'deer':((.17,1.36,0),2.72,W),'sleigh':((-.17,1.27,0),3.0,int(W*.92)),'head':((-.20,2.02,0),1.18,W)}[what]; c,width,H=eval(os.environ['VIEW']) if 'VIEW' in os.environ else (c,width,H); c=np.array(c)
-cam=bpy.data.cameras.new('c'); cam.type='ORTHO'; cam.ortho_scale=width; co=bpy.data.objects.new('c',cam); sc.collection.objects.link(co); m=np.eye(4); m[:3,0],m[:3,1],m[:3,2],m[:3,3]=B(r),B(u),B(-d),B(c-d*6); co.matrix_world=Matrix(m.tolist()); sc.camera=co
+c,width,H={'deer':((.17,1.36,0),2.72,W),'sleigh':((-.17,1.27,0),3.0,int(W*.92)),'head':((-.20,2.02,0),1.18,W),'tree':((0,1.425,0),2.28,int(W*1.31))}[what]; c,width,H=eval(os.environ['VIEW']) if 'VIEW' in os.environ else (c,width,H); c=np.array(c)
+cam=bpy.data.cameras.new('c'); cam.type='ORTHO'; cam.ortho_scale=width*max(1,H/W); co=bpy.data.objects.new('c',cam); sc.collection.objects.link(co); m=np.eye(4); m[:3,0],m[:3,1],m[:3,2],m[:3,3]=B(r),B(u),B(-d),B(c-d*6); co.matrix_world=Matrix(m.tolist()); sc.camera=co
 def lamp(dr,size,watts,col,dist=4.):
     l=bpy.data.lights.new('l','AREA'); l.shape='DISK'; l.size=size; l.energy=watts; l.color=col; o=bpy.data.objects.new('l',l); p=Vector(B(c+unit(np.array(dr))*dist)); o.location=p; o.rotation_euler=(p-Vector(B(c))).to_track_quat('Z','Y').to_euler(); sc.collection.objects.link(o)
 lamp((.42,.80,-.72),2.4,430,(1,.90,.78)); lamp((-.95,.25,-.55),3.2,200,(.72,.84,1)); lamp((-.25,.65,.85),1.8,420,(.85,.92,1)); lamp((.9,.3,.6),1.6,170,(1,.82,.62)); lamp((.45,-.45,-.9),3.,110,(1,.93,.86))
 w=bpy.data.worlds.new('w'); sc.world=w;  bg=next(x for x in w.node_tree.nodes if x.type=='BACKGROUND'); nt=w.node_tree; tc=nt.nodes.new('ShaderNodeTexCoord'); sp=nt.nodes.new('ShaderNodeSeparateXYZ'); rp=nt.nodes.new('ShaderNodeValToRGB'); mr=nt.nodes.new('ShaderNodeMapRange'); mr.inputs[1].default_value=-1; nt.links.new(tc.outputs['Generated'],sp.inputs[0]); nt.links.new(sp.outputs[2],mr.inputs[0]); nt.links.new(mr.outputs[0],rp.inputs[0]); nt.links.new(rp.outputs[0],bg.inputs[0]); e=rp.color_ramp.elements; e[0].color=(.13,.08,.06,1); e[0].position=.30; e[1].color=(.70,.80,1.,1); e[1].position=.80; k=rp.color_ramp.elements.new(.52); k.color=(.42,.36,.36,1); bg.inputs[1].default_value=.55
+if what=='tree' and os.environ.get('LIT','off')!='off': # dusk, so the little lights show
+    for o in sc.objects:
+        if o.type=='LIGHT' and o.data.type=='AREA': o.data.energy*=.62
+    bg.inputs[1].default_value*=.6
 sc.render.engine='CYCLES'; p=bpy.context.preferences.addons['cycles'].preferences; p.compute_device_type='METAL'; p.get_devices()
 for x in p.devices: x.use=x.type=='METAL'
 cy=sc.cycles; cy.device='GPU'; cy.samples=SPP; cy.use_denoising=True; cy.max_bounces=14; cy.transmission_bounces=12; cy.transparent_max_bounces=16; cy.diffuse_bounces=5; sc.cycles_curves.shape='RIBBONS'
