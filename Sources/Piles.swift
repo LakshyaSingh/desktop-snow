@@ -67,6 +67,9 @@ final class Piles {
     @discardableResult
     func update(_ desktop: Desktop, now: CFTimeInterval, spaceChanged: Bool = false) -> Set<Int> {
         var moved: Set<Int> = []
+        // A window that fills the screen has no gap above it, so its snow lies in
+        // the empty strip along the foot of the menu bar, below the menus' names.
+        let strip = desktop.menuBar > 0 ? max(0, min(10, (desktop.menuBar - 14) / 2)) : 0
         let ceiling = size.height - desktop.menuBar
         let seen = Set(desktop.windows.map(\.id))
         for (id, p) in piles where !seen.contains(id) {
@@ -87,7 +90,7 @@ final class Piles {
             }
             let old = piles[w.id]?.box
             p.box = w.rect
-            p.room = max(0, min(Self.deepest, ceiling - w.rect.maxY - 2))
+            p.room = max(0, min(Self.deepest, max(ceiling - w.rect.maxY - 2, min(strip, ceiling + strip - w.rect.maxY))))
             if p.room < 4 { p.room = 0 }
             piles[w.id] = p
             if let old, old != w.rect {

@@ -6,14 +6,14 @@ func asset(_ name: String) -> CGImage? {
     return CGImageSourceCreateImageAtIndex(src, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) // decoded now, not mid-flight
 }
 
-/// Santa's sleigh and eight reindeer, crossing the sky now and then and often
+/// Santa's sleigh and four reindeer, crossing the sky now and then and often
 /// on Christmas Eve. The art is rendered from the 3D models in art/.
 @MainActor
 final class Santa {
     private static let flight: CFTimeInterval = 19
-    private static let unit: CGFloat = 62 // points per metre in the models
+    private static let unit: CGFloat = 88 // points per metre in the models
     private static let stride = 0.64 // seconds per gallop
-    private static let pairs = 4
+    private static let pairs = 2
 
     private let size: CGSize
     private var root = CALayer()
@@ -60,10 +60,12 @@ final class Santa {
         guard gallop.count == 20, sleigh != nil else { SnowLog.write("santa: pictures missing"); return }
         started = now + 0.15
         // Right to left, climbing a little and settling again.
-        let y0 = size.height * .random(in: 0.56...0.68), rise = size.height * .random(in: 0.07...0.12)
+        let rise = size.height * .random(in: 0.07...0.12)
+        let clear = size.height - 80 - 2.75 * Self.unit // his hat stays below the menu bar and the lights
+        let y0 = min(size.height * .random(in: 0.56...0.68), clear - rise - 6)
         path = (0...80).map { k in
             let u = CGFloat(k) / 80
-            return CGPoint(x: size.width + 720 - u * (size.width + 900), y: y0 + sin(u * .pi) * rise + sin(u * 11) * 6)
+            return CGPoint(x: size.width + 560 - u * (size.width + 740), y: y0 + sin(u * .pi) * rise + sin(u * 11) * 6)
         }
         quietly { build() }
         if isHeard { sound = Boom(); sound?.sleigh(from: now + 0.15) }
@@ -74,7 +76,7 @@ final class Santa {
     /// Where a point in the models' space falls on screen, seen from the same
     /// angle they were rendered at. +x is forwards, which is left on screen.
     private static func project(_ x: CGFloat, _ y: CGFloat, _ z: CGFloat) -> CGPoint {
-        let yaw: CGFloat = 0.42, pitch: CGFloat = 0.10
+        let yaw: CGFloat = 0.60, pitch: CGFloat = 0.13
         var d = (-sin(yaw), -sin(pitch), cos(yaw)); let l = sqrt(d.0 * d.0 + d.1 * d.1 + d.2 * d.2); d = (d.0 / l, d.1 / l, d.2 / l)
         let n = sqrt(d.2 * d.2 + d.0 * d.0), r = (-d.2 / n, CGFloat(0), d.0 / n)
         let u = (r.1 * d.2 - r.2 * d.1, r.2 * d.0 - r.0 * d.2, r.0 * d.1 - r.1 * d.0)
@@ -115,15 +117,15 @@ final class Santa {
         let team = CALayer()
         team.position = CGPoint(x: -2000, y: 0)
         team.add(follow("position", started, offset: .zero), forKey: "follow")
-        let spacing: CGFloat = 1.95, first: CGFloat = 2.75, lift: CGFloat = 0.16, half: CGFloat = 0.44
+        let spacing: CGFloat = 2.15, first: CGFloat = 3.0, lift: CGFloat = 0.12, half: CGFloat = 0.44
         func at(_ pair: Int) -> CGFloat { first + CGFloat(pair) * spacing }
 
         // Far row, then the lines between the rows, then the near row.
         for row in [half, -half] {
             for i in 0..<Self.pairs {
                 let deer = CALayer()
-                deer.bounds = CGRect(x: 0, y: 0, width: 2.75 * Self.unit, height: 2.75 * Self.unit)
-                deer.position = Self.project(at(i) + 0.17 + (row > 0 ? 0.10 : 0), lift + 1.28, row)
+                deer.bounds = CGRect(x: 0, y: 0, width: 2.72 * Self.unit, height: 2.72 * Self.unit)
+                deer.position = Self.project(at(i) + 0.17 + (row > 0 ? 0.10 : 0), lift + 1.36, row)
                 deer.contents = gallop[0]
                 let run = CAKeyframeAnimation(keyPath: "contents")
                 run.values = gallop
@@ -137,28 +139,28 @@ final class Santa {
                 bob(deer, by: 5, period: Self.stride, phase: phase, started)
                 team.addSublayer(deer)
             }
-            // Reins: from Santa's hands, through the ring on each back, to the bridle of the leader.
+            // Reins: from Santa's hands, through the ring on each back, to the collar of the leader.
             let rein = CGMutablePath()
-            var last = Self.project(0.45, 1.31, row > 0 ? 0.19 : -0.19)
+            var last = Self.project(0.37, 1.46, row > 0 ? 0.23 : -0.23)
             rein.move(to: last)
             for i in 0..<Self.pairs {
-                let ring = Self.project(at(i) + 0.13, lift + 1.29, row)
-                rein.addQuadCurve(to: ring, control: CGPoint(x: (last.x + ring.x) / 2, y: min(last.y, ring.y) - 7))
+                let ring = Self.project(at(i) + 0.09, lift + 1.33, row)
+                rein.addQuadCurve(to: ring, control: CGPoint(x: (last.x + ring.x) / 2, y: min(last.y, ring.y) - 9))
                 last = ring
             }
-            rein.addQuadCurve(to: Self.project(at(Self.pairs - 1) + 1.10, lift + 1.36, row), control: Self.project(at(Self.pairs - 1) + 0.65, lift + 1.30, row))
-            team.addSublayer(line(rein, CGColor(red: 0.20, green: 0.09, blue: 0.05, alpha: 0.95), 1.3))
+            rein.addLine(to: Self.project(at(Self.pairs - 1) + 0.27, lift + 1.35, row))
+            team.addSublayer(line(rein, CGColor(red: 0.47, green: 0.03, blue: 0.05, alpha: 1), 1.7))
             if row > 0 {
                 let pull = CGMutablePath()
-                pull.move(to: Self.project(1.02, 0.62, 0))
-                pull.addQuadCurve(to: Self.project(at(0) - 0.7, lift + 0.86, 0), control: Self.project(1.7, 0.62, 0))
-                pull.addLine(to: Self.project(at(Self.pairs - 1) - 0.4, lift + 0.90, 0))
+                pull.move(to: Self.project(1.02, 0.36, 0))
+                pull.addQuadCurve(to: Self.project(at(0) - 0.6, lift + 1.02, 0), control: Self.project(1.7, 0.45, 0))
+                pull.addLine(to: Self.project(at(Self.pairs - 1), lift + 1.03, 0))
                 team.addSublayer(line(pull, CGColor(red: 0.42, green: 0.05, blue: 0.05, alpha: 1), 2))
             }
         }
         let ride = CALayer()
-        ride.bounds = CGRect(x: 0, y: 0, width: 2.9 * Self.unit, height: 2.9 * Self.unit * CGFloat(sleigh.height) / CGFloat(sleigh.width))
-        ride.position = Self.project(0.06, 1.13, 0)
+        ride.bounds = CGRect(x: 0, y: 0, width: 3 * Self.unit, height: 3 * Self.unit * CGFloat(sleigh.height) / CGFloat(sleigh.width))
+        ride.position = Self.project(-0.17, 1.27, 0)
         ride.contents = sleigh
         bob(ride, by: 3, period: 2.1, phase: 0.4, started)
         let tilt = CABasicAnimation(keyPath: "transform.rotation.z")

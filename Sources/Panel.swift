@@ -6,7 +6,7 @@ struct SnowPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            WinterScene(isOn: snow.isSnowing, amount: snow.amount)
+            WinterScene(isOn: snow.isSnowing, amount: snow.hasSnowfall ? snow.amount : nil)
                 .frame(height: 128)
                 .overlay(alignment: .bottom) { header }
             VStack(spacing: 14) {
@@ -45,18 +45,30 @@ struct SnowPanel: View {
             .foregroundStyle(.white)
             .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
             Spacer()
-            Toggle("Snow", isOn: $snow.isSnowing).toggleStyle(.switch).labelsHidden().tint(Color(red: 0.36, green: 0.66, blue: 1))
+            Toggle("Desktop Snow", isOn: $snow.isSnowing).toggleStyle(.switch).labelsHidden().tint(Color(red: 0.36, green: 0.66, blue: 1))
         }
         .padding(EdgeInsets(top: 0, leading: 16, bottom: 12, trailing: 14))
     }
 
     private var amount: some View {
+        VStack(spacing: 8) {
+            HStack {
+                Text("Falling snow").font(.system(size: 13, weight: .semibold))
+                Spacer()
+                Toggle("Falling snow", isOn: $snow.hasSnowfall).toggleStyle(.switch).controlSize(.mini).labelsHidden().tint(Color(red: 0.36, green: 0.66, blue: 1))
+                    .help("Stop the falling snow and keep the lights, Santa and everything else")
+            }
+            slider.disabled(!snow.hasSnowfall).opacity(snow.hasSnowfall ? 1 : 0.35).animation(.easeInOut(duration: 0.25), value: snow.hasSnowfall)
+        }
+        .padding(.horizontal, 4)
+    }
+
+    private var slider: some View {
         HStack(spacing: 10) {
             Image(systemName: "snowflake").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
             SnowSlider(value: $snow.amount, range: 0.25...3)
             Image(systemName: "snowflake").font(.system(size: 17, weight: .semibold)).foregroundStyle(.secondary)
         }
-        .padding(.horizontal, 4)
     }
 
     private var where_: some View {
@@ -74,6 +86,7 @@ struct SnowPanel: View {
             DecorTile(title: "Lights", symbol: "lightbulb.fill", tint: Color(red: 0.98, green: 0.66, blue: 0.16), isOn: $snow.hasLights, help: "String lights under the menu bar")
             DecorTile(title: "Frost", symbol: "thermometer.snowflake", tint: Color(red: 0.25, green: 0.76, blue: 0.86), isOn: $snow.hasFrost, help: "Ice in the corners; wipe it away with the pointer")
             DecorTile(title: "In wallpaper", symbol: "mountain.2.fill", tint: Color(red: 0.24, green: 0.70, blue: 0.45), isOn: $snow.hasWallpaperSnow, help: "Snow falls behind the subject of your wallpaper")
+                .disabled(!snow.hasSnowfall).opacity(snow.hasSnowfall ? 1 : 0.4)
             DecorTile(title: "Santa", symbol: "gift.fill", tint: Color(red: 0.89, green: 0.23, blue: 0.27), isOn: $snow.hasSanta, help: "Santa flies by now and then")
             DecorTile(title: "New Year", symbol: "fireworks", tint: Color(red: 0.66, green: 0.40, blue: 0.96), isOn: $snow.hasFireworks, help: "Fireworks at midnight on New Year\u{2019}s Eve")
         }
@@ -108,10 +121,10 @@ struct SnowPanel: View {
 /// Hills, pines and a moon, with snow falling as heavily as it is outside.
 struct WinterScene: View {
     let isOn: Bool
-    let amount: Double
+    let amount: Double? // nil when no snow is falling
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 24, paused: !isOn)) { time in
+        TimelineView(.animation(minimumInterval: 1 / 24, paused: !isOn || amount == nil)) { time in
             Canvas(opaque: true) { ctx, size in draw(&ctx, size, time.date.timeIntervalSinceReferenceDate) }
         }
         .saturation(isOn ? 1 : 0.35)
@@ -139,7 +152,7 @@ struct WinterScene: View {
         // Darker towards the bottom, so the title reads.
         c.fill(Path(CGRect(x: 0, y: s.height * 0.5, width: s.width, height: s.height * 0.5)),
                with: .linearGradient(Gradient(colors: [.clear, Color(red: 0.05, green: 0.09, blue: 0.22).opacity(0.62)]), startPoint: CGPoint(x: 0, y: s.height * 0.5), endPoint: CGPoint(x: 0, y: s.height)))
-        let n = Int(26 + amount * 34)
+        let n = amount.map { Int(26 + $0 * 34) } ?? 0
         for i in 0..<n {
             var f = Seeded(state: UInt64(i + 1) &* 7919)
             let z = Double.random(in: 0.35...1, using: &f), speed = 9 + z * 20, x0 = Double.random(in: 0...1, using: &f), y0 = Double.random(in: 0...1, using: &f), ph = Double.random(in: 0...6, using: &f)

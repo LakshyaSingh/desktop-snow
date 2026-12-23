@@ -7,8 +7,8 @@
 ## What it does
 
 - **Snow with real weather.** A breeze that comes and goes, and gusts that sweep across the screen. It keeps falling while you switch Spaces.
-- **Snowdrifts.** Flakes settle along the tops of your windows. Shake a window and the snow slides off; close it and the lot comes down.
-- **Santa.** A gilded sleigh and eight galloping reindeer, with sleigh bells and a "Ho ho ho!". He visits more often on Christmas Eve.
+- **Snowdrifts.** Flakes settle along the tops of your windows, even ones that fill the screen. Shake a window and the snow slides off; close it and the lot comes down.
+- **Santa.** A gilded sleigh and four galloping reindeer, with sleigh bells and a "Ho ho ho!". He visits more often on Christmas Eve.
 - **Frost.** Ice creeps in from the corners. Wipe it away with your pointer and it slowly freezes over again.
 - **String lights** under the menu bar that twinkle, and swing out of the way of your pointer.
 - **Snow inside your wallpaper.** Flakes pass *behind* whatever stands in the foreground of the picture.
@@ -34,7 +34,7 @@ You only need to do that once. A snowflake then appears in your menu bar.
 
 ## Using it
 
-**Click** the snowflake in the menu bar to turn the snow on or off. **Right-click** it for everything else.
+**Click** the snowflake in the menu bar to turn everything on or off. **Right-click** it for the options, where you can also stop just the falling snow and keep the lights, Santa and the rest.
 
 <p align="center"><img src="docs/menu.jpg" width="640" alt="The menu, in light and dark mode"></p>
 
@@ -57,7 +57,7 @@ It's plain Swift with no dependencies. Most of the art is made by code too:
 
 | | |
 | --- | --- |
-| **Santa's team** | Sculpted as 3D shapes in a Metal shader ([`art/scene.metal`](art/scene.metal)) and rendered to a 20-frame gallop |
+| **Santa's team** | Sculpted in 3D, with fur grown hair by hair, and rendered in Blender ([`art/blender`](art/blender)) to a 20-frame gallop |
 | **Frost** | *Grown*, by simulating ice crystals freezing in from the edges of a cold pane ([`art/frost.metal`](art/frost.metal)) |
 | **Fireworks** | Every star follows its own path, with drag and gravity ([`Fireworks.swift`](Sources/Fireworks.swift)) |
 | **Icon** | Layers for Icon Composer, written by [`make-icon.mjs`](make-icon.mjs) |

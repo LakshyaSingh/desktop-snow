@@ -225,6 +225,9 @@ final class SnowField {
         }
     }
 
+    /// Stops the snow at once; whoever draws it fades the last flakes out.
+    func clear() { flakes = []; landings = [] }
+
     /// Moves on to the chunk containing `now`. True if the plan changed.
     func advance(to now: CFTimeInterval) -> Bool {
         guard now >= start + Self.chunk else { return false }
@@ -368,7 +371,16 @@ final class SnowView: NSView {
             move.limit(to: fps)
             l.add(move, forKey: "move")
         }
-        for (id, l) in gone { l.removeFromSuperlayer(); layers[id] = nil }
+        let melts = field.flakes.isEmpty // the snow was switched off
+        for (id, l) in gone {
+            layers[id] = nil
+            guard melts else { l.removeFromSuperlayer(); continue }
+            let fade = CABasicAnimation(keyPath: "opacity")
+            (fade.fromValue, fade.toValue, fade.duration) = (l.opacity, 0, 0.7)
+            l.opacity = 0
+            l.add(fade, forKey: "fade")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { l.removeFromSuperlayer() }
+        }
         CATransaction.commit()
     }
 }
@@ -437,6 +449,8 @@ final class SnowController: ObservableObject {
     private lazy var power = PowerWatch { [weak self] in self?.rebuild() }
 
     @Published var isSnowing: Bool { didSet { defaults.set(isSnowing, forKey: "snowing"); rebuild() } }
+    /// Falling flakes only: the lights, Santa and the rest carry on without them.
+    @Published var hasSnowfall: Bool { didSet { defaults.set(hasSnowfall, forKey: "snowfall"); snowfallChanged() } }
     @Published var amount: Double { didSet { defaults.set(amount, forKey: "amount"); amountChanged() } }
     @Published var behindWindows: Bool { didSet { defaults.set(behindWindows, forKey: "behindWindows"); rebuild() } }
     @Published var savesBattery: Bool { didSet { defaults.set(savesBattery, forKey: "savesBattery"); rebuild() } }
@@ -458,6 +472,7 @@ final class SnowController: ObservableObject {
         let d = UserDefaults.standard
         func flag(_ key: String) -> Bool { d.object(forKey: key) as? Bool ?? true }
         isSnowing = flag("snowing")
+        hasSnowfall = flag("snowfall")
         amount = d.object(forKey: "amount") as? Double ?? 1.0
         behindWindows = d.bool(forKey: "behindWindows")
         savesBattery = flag("savesBattery")
@@ -488,7 +503,7 @@ final class SnowController: ObservableObject {
     private var isSaving: Bool { savesBattery && (power.isSaving || defaults.bool(forKey: "pretendBattery")) }
     /// Snow is slow, so 60 frames a second looks the same as 120 for less work.
     private var fps: Float { (defaults.object(forKey: "fps") as? Double).map(Float.init) ?? (isSaving ? 30 : 60) }
-    private var liveAmount: Double { isSaving ? amount * 0.6 : amount }
+    private var liveAmount: Double { !hasSnowfall ? 0 : isSaving ? amount * 0.6 : amount }
     /// Off, or nobody can see the screen.
     private var isRunning: Bool { isSnowing && !power.isAway }
 
@@ -504,6 +519,14 @@ final class SnowController: ObservableObject {
 
     private func showAll() {
         for w in windows { if let f = fields[w.displayID] { w.snow.show(f, fps: fps) } }
+    }
+
+    private func snowfallChanged() {
+        guard isRunning, !hasSnowfall else { return rebuild() }
+        for f in fields.values { f.amount = 0; f.clear() }
+        showAll()
+        desktops.values.forEach { $0.melt() }
+        desktops = [:]
     }
 
     private func amountChanged() {
@@ -656,7 +679,7 @@ final class SnowController: ObservableObject {
         let screens = NSScreen.screens, ids = Set(screens.map(\.displayID))
         fields = fields.filter { ids.contains($0.key) }
         decor = decor.filter { ids.contains($0.key) }
-        for (id, d) in desktops where !ids.contains(id) || !hasWallpaperSnow || isSaving { d.close(); desktops[id] = nil }
+        for (id, d) in desktops where !ids.contains(id) || !hasWallpaperSnow || !hasSnowfall || isSaving { d.close(); desktops[id] = nil }
         for screen in screens {
             let id = screen.displayID, size = screen.frame.size
             if fields[id]?.size != size {
@@ -678,7 +701,7 @@ final class SnowController: ObservableObject {
             d.fireworks = d.fireworks ?? Fireworks(size: size)
             d.fireworks?.fps = fps
             field.landing = hasPiles ? { [weak p = d.piles] a, b in MainActor.assumeIsolated { p?.landing(from: a, to: b) } } : nil
-            if hasWallpaperSnow, !isSaving {
+            if hasWallpaperSnow, hasSnowfall, !isSaving {
                 let w = desktops[id] ?? WallpaperSnow(screen: screen, amount: liveAmount * 0.7, wind: wind)
                 w.field.amount = liveAmount * 0.7
                 w.fps = fps
@@ -722,6 +745,7 @@ final class SnowController: ObservableObject {
     }
 
     var amountLabel: String {
+        guard hasSnowfall else { return "No snow falling" }
         switch amount {
         case ..<0.6: return "Flurries"
         case ..<1.3: return "Gentle"
@@ -741,7 +765,7 @@ struct DesktopSnowApp: App {
     var body: some Scene { Settings { EmptyView() } }
 }
 
-/// The menu bar icon: a click turns snow on or off, a right-click (or
+/// The menu bar icon: a click turns everything on or off, a right-click (or
 /// Control-click) opens the options panel.
 @MainActor
 final class StatusBarController: NSObject, NSApplicationDelegate {
@@ -757,7 +781,7 @@ final class StatusBarController: NSObject, NSApplicationDelegate {
             button.target = self
             button.action = #selector(clicked(_:))
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
-            button.toolTip = "Desktop Snow: click to turn snow on or off, right-click for options"
+            button.toolTip = "Desktop Snow: click to turn everything on or off, right-click for options"
         }
         let panel = NSHostingController(rootView: SnowPanel().environmentObject(snow))
         panel.sizingOptions = .preferredContentSize
@@ -769,7 +793,7 @@ final class StatusBarController: NSObject, NSApplicationDelegate {
 
     private func showIcon(snowing: Bool) {
         let image = NSImage(systemSymbolName: snowing ? "snowflake" : "snowflake.slash",
-                            accessibilityDescription: snowing ? "Snow on" : "Snow off")
+                            accessibilityDescription: snowing ? "Desktop Snow on" : "Desktop Snow off")
         image?.isTemplate = true
         item.button?.image = image
     }

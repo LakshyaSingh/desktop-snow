@@ -124,5 +124,12 @@ final class WallpaperSnow {
 
     func close() { window?.orderOut(nil); window = nil }
 
+    /// Lets the last flakes fade before closing.
+    func melt() {
+        field.clear()
+        window?.snow.show(field, fps: fps)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { self.close() }
+    }
+
     var number: Int? { window?.windowNumber }
 }
