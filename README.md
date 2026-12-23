@@ -32,22 +32,6 @@ Everything is click-through, so it never gets in the way.
 
 You only need to do that once. A snowflake then appears in your menu bar.
 
-<details>
-<summary>Or build it yourself</summary>
-
-You need Xcode 26 or later (for the layered app icon).
-
-```bash
-git clone https://github.com/LakshyaSingh/desktop-snow.git
-cd desktop-snow
-./build.sh
-open ~/Applications/"Desktop Snow.app"
-```
-
-`build.sh` puts the app in the Applications folder inside your home folder, replacing any copy already there. `./make-dmg.sh` makes the disk image.
-
-</details>
-
 ## Using it
 
 **Click** the snowflake in the menu bar to turn the snow on or off. **Right-click** it for everything else.
