@@ -30,12 +30,11 @@ struct SnowPanel: View {
                 if let v = snow.newVersion { UpdateRow(version: v) }
                 Divider().opacity(0.6)
                 footer
-                if showsOptions { options }
+                if showsOptions { options.transition(.opacity) }
             }
             .padding(EdgeInsets(top: 14, leading: 14, bottom: 12, trailing: 14))
         }
-        .frame(width: 316)
-        .background(Color(nsColor: .windowBackgroundColor).opacity(0.86)) // readable over anything
+        .frame(width: PanelController.width)
     }
 
     private var header: some View {
@@ -88,7 +87,7 @@ if !snow.isSnowing {
 
     private var footer: some View {
         HStack(spacing: 16) {
-            Button { withAnimation(.easeInOut(duration: 0.2)) { showsOptions.toggle() } } label: {
+            Button { withAnimation(.easeInOut(duration: PanelController.time)) { showsOptions.toggle() } } label: {
                 HStack(spacing: 5) {
                     Text("Options")
                     Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).rotationEffect(.degrees(showsOptions ? 180 : 0))
@@ -125,6 +124,66 @@ if !snow.isSnowing {
             }
         }
         .padding(.horizontal, 4)
+    }
+}
+
+/// Holds the panel still at the top while the popover's bottom edge moves to
+/// fit it. Left to themselves the two animate separately, and it all jumps.
+@MainActor
+final class PanelController: NSViewController {
+    static let width: CGFloat = 316, time = 0.22
+    private unowned let popover: NSPopover
+    private let host: NSView
+    private var link: CADisplayLink?
+    private var from: CGFloat = 0, to: CGFloat = 0, began: CFTimeInterval = 0
+
+    init(snow: SnowController, popover: NSPopover) {
+        self.popover = popover
+        let relay = Relay()
+        let root = SnowPanel().environmentObject(snow).fixedSize(horizontal: false, vertical: true)
+            .background(GeometryReader { g in Color.clear.onChange(of: g.size.height, initial: true) { relay.act($1) } })
+            .frame(maxHeight: .infinity, alignment: .top)
+            .background(Color(nsColor: .windowBackgroundColor).opacity(0.86)) // readable over anything
+        let h = NSHostingView(rootView: root)
+        h.sizingOptions = []
+        host = h
+        super.init(nibName: nil, bundle: nil)
+        to = NSHostingController(rootView: SnowPanel().environmentObject(snow)).sizeThatFits(in: CGSize(width: Self.width, height: 5000)).height
+        popover.contentSize = CGSize(width: Self.width, height: to)
+        relay.act = { [weak self] in self?.fit($0) }
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    private final class Relay { var act: (CGFloat) -> Void = { _ in } }
+
+    override func loadView() {
+        view = NSView(frame: CGRect(x: 0, y: 0, width: Self.width, height: to))
+        view.clipsToBounds = true
+        // Taller than it ever needs to be, so its layout never changes with the popover's.
+        host.frame = CGRect(x: 0, y: to - 1000, width: Self.width, height: 1000)
+        host.autoresizingMask = [.minYMargin] // keeps to the top
+        view.addSubview(host)
+    }
+
+    private func fit(_ height: CGFloat) {
+        guard height > 0, abs(height - to) > 0.5 else { return }
+        (from, to, began) = (popover.contentSize.height, height, CACurrentMediaTime())
+        guard popover.isShown, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return resize(to) }
+        guard link == nil else { return }
+        link = view.displayLink(target: self, selector: #selector(step))
+        link?.add(to: .main, forMode: .common)
+    }
+
+    @objc private func step() {
+        let u = min(1, (CACurrentMediaTime() - began) / Self.time), k = u * u * (3 - 2 * u)
+        resize(from + (to - from) * k)
+        if u >= 1 { link?.invalidate(); link = nil }
+    }
+
+    private func resize(_ height: CGFloat) {
+        let animates = popover.animates
+        popover.animates = false // it would add its own movement
+        popover.contentSize = CGSize(width: Self.width, height: height.rounded())
+        popover.animates = animates
     }
 }
 

@@ -6,7 +6,7 @@
 
 ## What it does
 
-- **Snow with real weather.** A breeze that comes and goes, and gusts that sweep across the screen. It keeps falling while you switch Spaces, and leaves full-screen apps clear.
+- **Snow with real weather.** A breeze that comes and goes, and gusts that sweep across the screen. It keeps falling while you switch Spaces, and over full-screen apps too if you like.
 - **Snowdrifts.** Flakes settle along the Dock and the tops of your windows, even ones that fill the screen. Sweep the snow off with your pointer, or shake a window and it slides off. Close one and the lot comes down, landing on whatever is below.
 - **Deeper while you're away.** Take a break and you'll come back to a buried desktop, with drifts along the foot of the screen. They shrink back about a minute after you return.
 - **Santa.** A gilded sleigh and four galloping reindeer, with sleigh bells and a "Ho ho ho!". He visits more often on Christmas Eve.
@@ -42,7 +42,7 @@ You only need to do that once. A snowflake then appears in your menu bar.
 
 **Click** the snowflake in the menu bar to turn everything on or off. **Right-click** it to choose what you'd like: snow, frost, lights, the tree and Santa each have their own tile.
 
-Under **Options**, pick **Desktop only** to keep the falling snow and frost behind your windows. Snow still settles on top of them, and Santa still flies in front.
+Under **Options**, pick **Everywhere** for snow in front of your windows, even over full-screen apps, or **Desktop only** to keep the falling snow and frost behind them. Snow still settles on top of your windows, and Santa still flies in front. Nothing but falling snow ever shows over a full-screen app.
 
 <p align="center"><img src="docs/menu.jpg" width="640" alt="The menu, in light and dark mode"></p>
 

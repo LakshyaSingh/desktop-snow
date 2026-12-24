@@ -291,6 +291,12 @@ final class SnowField {
         return any
     }
 
+    /// Everything the snow was resting on, or about to, has gone.
+    func lift() {
+        for i in flakes.indices where flakes[i].landed != nil { flakes[i].hidden = true }
+        landings = []
+    }
+
     private func path(_ f: inout Flake, from t0: CFTimeInterval) -> [CGPoint] {
         if f.landed != nil { return Array(repeating: CGPoint(x: f.x, y: f.y), count: Self.steps + 1) }
         let dt = CGFloat(Self.h), ease = 1 - exp(-dt * 1.1) // inertia: about a second to catch up with the wind
@@ -755,7 +761,11 @@ final class SnowController: ObservableObject {
             rest.orderFrontRegardless()
             others.append(rest)
             if behindWindows { back.orderFrontRegardless(); windows.append(back) }
-            guard !covered.contains(screen.displayID) else { continue }
+            // Only falling snow goes in front of a full-screen app, and only if it's everywhere.
+            if covered.contains(screen.displayID) {
+                guard !behindWindows else { continue }
+                quietly { front.snow.decorations.isHidden = true }
+            }
             if behindWindows { others.append(front) } else { windows.append(front) }
             // The front lives in the overlay space, so Space switches don't hide it.
             if overlay != nil { front.collectionBehavior = [.stationary, .fullScreenAuxiliary, .ignoresCycle] }
@@ -768,13 +778,20 @@ final class SnowController: ObservableObject {
         old.forEach { overlay?.remove($0); $0.orderOut(nil) }
     }
 
-    /// An app is about to go full screen. Only the front needs taking away;
-    /// macOS slides the rest off with the desktop.
+    /// An app is about to go full screen. Santa and the like, in front, have to
+    /// be taken away; macOS slides the rest off with the desktop. Falling snow
+    /// carries on if it's everywhere.
     private func makeWay(_ screens: Set<CGDirectDisplayID>) {
         guard isRunning else { return }
         entering = (screens, CACurrentMediaTime() + 1.5)
         covered.formUnion(screens)
-        let going = (windows + others).filter { screens.contains($0.displayID) && $0.level == Self.high }
+        fields.filter { screens.contains($0.key) }.values.forEach { $0.lift() }
+        let front = (windows + others).filter { screens.contains($0.displayID) && $0.level == Self.high }
+        let going = behindWindows ? front : []
+        if !behindWindows {
+            quietly { front.forEach { $0.snow.decorations.isHidden = true } }
+            front.forEach { w in fields[w.displayID].map { w.snow.show($0, fps: fps) } }
+        }
         windows.removeAll(where: going.contains)
         others.removeAll(where: going.contains)
         retire(going)
@@ -842,7 +859,9 @@ final class SnowController: ObservableObject {
             d.santa?.fps = fps
             d.fireworks = d.fireworks ?? Fireworks(size: size)
             d.fireworks?.fps = fps
-            field.landing = hasPiles ? { [weak p = d.piles] a, b in MainActor.assumeIsolated { p?.landing(from: a, to: b) } } : nil
+            field.landing = hasPiles ? { [weak self, weak p = d.piles] a, b in
+                MainActor.assumeIsolated { self?.covered.contains(id) == true ? nil : p?.landing(from: a, to: b) }
+            } : nil
             if hasWallpaperSnow, hasSnowfall, !isSaving, !isStill {
                 let w = desktops[id] ?? WallpaperSnow(screen: screen, amount: liveAmount * 0.7, wind: wind)
                 w.field.amount = liveAmount * 0.7
@@ -872,12 +891,14 @@ final class SnowController: ObservableObject {
         let was = covered
         entering.screens.subtract(FullScreen.screens()) // arrived
         covered = showingFullScreen()
+        fields.filter { covered.subtracting(was).contains($0.key) }.values.forEach { $0.lift() }
         lookAtWindows(spaceChanged: true)
         let old = windows + others
         makeWindows()
-        for w in windows + others where w.level == Self.high && was.contains(w.displayID) { // back from full screen
-            w.alphaValue = 0
-            NSAnimationContext.runAnimationGroup { $0.duration = 0.4; w.animator().alphaValue = 1 }
+        for w in windows + others where w.level == Self.high && was.contains(w.displayID) && !covered.contains(w.displayID) { // back from full screen
+            let fade = CABasicAnimation(keyPath: "opacity")
+            (fade.fromValue, fade.toValue, fade.duration) = (0, 1, 0.4)
+            w.snow.decorations.add(fade, forKey: "fade")
         }
         desktops.values.forEach { $0.spaceChanged() }
         trees.values.forEach { $0.open() }
@@ -926,6 +947,7 @@ final class StatusBarController: NSObject, NSApplicationDelegate, NSPopoverDeleg
     private var item: NSStatusItem!
     private let popover = NSPopover()
     private var watch: AnyCancellable?
+    private var panel: PanelController!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         snow = SnowController()
@@ -936,8 +958,7 @@ final class StatusBarController: NSObject, NSApplicationDelegate, NSPopoverDeleg
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
             button.toolTip = "Desktop Snow: click to turn everything on or off, right-click for options"
         }
-        let panel = NSHostingController(rootView: SnowPanel().environmentObject(snow))
-        panel.sizingOptions = .preferredContentSize
+        panel = PanelController(snow: snow, popover: popover)
         popover.contentViewController = panel
         popover.behavior = .transient
         popover.delegate = self

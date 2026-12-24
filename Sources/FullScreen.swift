@@ -1,7 +1,7 @@
 import AppKit
 
 /// Which screens are showing a full-screen app, or two side by side: they're
-/// left clear. Asks the window server, which knows for certain, where the size
+/// left clear, but for falling snow if that's everywhere. Asks the window server, which knows for certain, where the size
 /// of a window is only a guess. If the call ever goes, nothing counts as full screen.
 @MainActor
 enum FullScreen {
