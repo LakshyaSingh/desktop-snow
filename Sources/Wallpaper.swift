@@ -44,6 +44,7 @@ enum Wallpaper {
 @MainActor
 final class WallpaperSnow {
     private let screen: NSScreen
+    let frame: CGRect // where the screen was; a new display can move after it arrives
     let field: SnowField
     private var window: SnowWindow?
     private var cutout: Wallpaper.Cutout?
@@ -53,6 +54,7 @@ final class WallpaperSnow {
 
     init(screen: NSScreen, amount: Double, wind: Wind) {
         self.screen = screen
+        frame = screen.frame
         field = SnowField(size: screen.frame.size, amount: amount, wind: wind, now: CACurrentMediaTime())
     }
 

@@ -807,7 +807,7 @@ final class SnowController: ObservableObject {
         let screens = NSScreen.screens, ids = Set(screens.map(\.displayID))
         fields = fields.filter { ids.contains($0.key) }
         decor = decor.filter { ids.contains($0.key) }
-        for (id, d) in desktops where !ids.contains(id) || !hasWallpaperSnow || !hasSnowfall || isSaving || isStill { d.close(); desktops[id] = nil }
+        for (id, d) in desktops where !hasWallpaperSnow || !hasSnowfall || isSaving || isStill || d.frame != screens.first(where: { $0.displayID == id })?.frame { d.close(); desktops[id] = nil }
         for (id, t) in trees where !hasTree || !ids.contains(id) || t.frame != screens.first(where: { $0.displayID == id })?.frame { t.close(); trees[id] = nil }
         for (id, s) in snowmen where !hasTree || !ids.contains(id) || s.frame != screens.first(where: { $0.displayID == id })?.frame { s.close(); snowmen[id] = nil }
         for screen in screens {
