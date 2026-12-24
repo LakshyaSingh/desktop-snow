@@ -603,6 +603,8 @@ final class SnowController: ObservableObject {
         }
         snowmen.values.forEach { $0.tick(now) }
         aimCatchers()
+        // A finger leaves the pointer where it last touched, and nothing says it has gone.
+        if now - (pointer?.time ?? 0) > 1.5 { for s in NSScreen.screens where s.hasTouch { decor[s.displayID]?.lights?.settle() } }
         if hasFireworks, !isStill, Fireworks.isMidnight() { lightFireworks() }
         desktops.values.forEach { $0.tick(now) }
     }
@@ -711,12 +713,11 @@ final class SnowController: ObservableObject {
         finger = phase == .ended ? nil : (p, now)
         pointer = nil // the trackpad's starts afresh
         switch phase {
-        case .began: d.frost?.touch(at: p); d.lights?.pointer(at: p)
+        case .began: d.frost?.touch(at: p)
         case .moved:
             d.frost?.pointer(at: p, radius: Frost.finger)
-            d.lights?.pointer(at: p)
             if let last { d.piles?.sweep(from: last.at, to: p, dt: now - last.time) }
-        case .ended: d.frost?.lift(); d.lights?.lift()
+        case .ended: d.frost?.lift()
         }
     }
 
@@ -726,7 +727,7 @@ final class SnowController: ObservableObject {
         for c in catchers.values { c.settle() }
         for (id, c) in catchers where !c.isTouching && CACurrentMediaTime() - c.touchedAt > 1.5 {
             guard !covered.contains(id), let d = decor[id] else { c.areas = []; continue }
-            c.areas = (d.frost?.ice ?? []) + (d.piles?.drifts ?? []) + [d.lights?.area].compactMap { $0 }
+            c.areas = (d.frost?.ice ?? []) + (d.piles?.drifts ?? [])
         }
     }
 
@@ -840,7 +841,7 @@ final class SnowController: ObservableObject {
         for (id, d) in desktops where !hasWallpaperSnow || !hasSnowfall || isSaving || isStill || d.frame != screens.first(where: { $0.displayID == id })?.frame { d.close(); desktops[id] = nil }
         for (id, t) in trees where !hasTree || !ids.contains(id) || t.frame != screens.first(where: { $0.displayID == id })?.frame { t.close(); trees[id] = nil }
         for (id, s) in snowmen where !hasTree || !ids.contains(id) || s.frame != screens.first(where: { $0.displayID == id })?.frame { s.close(); snowmen[id] = nil }
-        let isTouchable = hasFrost || hasLights || hasPiles
+        let isTouchable = hasFrost || hasPiles
         for (id, c) in catchers where !isTouchable || c.frame != screens.first(where: { $0.displayID == id && $0.hasTouch })?.frame { c.close(); catchers[id] = nil }
         for screen in screens {
             let id = screen.displayID, size = screen.frame.size

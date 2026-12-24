@@ -4,7 +4,7 @@ extension NSScreen {
     var hasTouch: Bool { if #available(macOS 27.0, *) { touchCapabilities.contains(.multiTouch) } else { false } }
 }
 
-/// Lets a finger reach the frost, lights and settled snow. macOS gives a touch
+/// Lets a finger reach the frost and settled snow. macOS gives a touch
 /// only to the window under it, as a click and drag, so this one lies on the
 /// desktop, beneath every app, and catches those that land on something to
 /// play with. A trackpad's pointer is left to click whatever is there: the
