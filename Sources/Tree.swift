@@ -19,6 +19,8 @@ final class Tree {
     private let screen: NSScreen
     let frame: CGRect // of the screen
     private var window: NSPanel?
+    /// A full-screen app is in front.
+    var isCovered = false { didSet { if isCovered != oldValue { window?.fade(in: !isCovered) } } }
     private var lights = CALayer()
     var clicked: () -> Void = {}
     var isLit: Bool { didSet { if isLit != oldValue { switchLights() } } }
@@ -59,6 +61,7 @@ final class Tree {
         }
         w.contentView = view
         w.setFrame(place, display: false)
+        w.alphaValue = isCovered ? 0 : 1
         w.orderFrontRegardless()
         window = w
         if let old { DispatchQueue.main.async { old.orderOut(nil) } }

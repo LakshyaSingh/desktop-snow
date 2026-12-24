@@ -6,7 +6,7 @@
 
 ## What it does
 
-- **Snow with real weather.** A breeze that comes and goes, and gusts that sweep across the screen. It keeps falling while you switch Spaces.
+- **Snow with real weather.** A breeze that comes and goes, and gusts that sweep across the screen. It keeps falling while you switch Spaces, and leaves full-screen apps clear.
 - **Snowdrifts.** Flakes settle along the Dock and the tops of your windows, even ones that fill the screen. Sweep the snow off with your pointer, or shake a window and it slides off. Close one and the lot comes down, landing on whatever is below.
 - **Deeper while you're away.** Take a break and you'll come back to a buried desktop, with drifts along the foot of the screen. They shrink back about a minute after you return.
 - **Santa.** A gilded sleigh and four galloping reindeer, with sleigh bells and a "Ho ho ho!". He visits more often on Christmas Eve.
@@ -58,7 +58,7 @@ Snow is slow, so there's no need to work hard at it.
 
 ## Privacy
 
-It collects nothing. About once a day it asks GitHub whether there's a newer version, and tells you in the menu if there is; you can turn that off under **Options**. It never goes online for anything else.
+It collects nothing. About once a day it asks GitHub whether there's a newer version, and tells you in the menu if there is; you can turn that off under **Options**. It also asks when you click **Check for Updates**. It never goes online for anything else.
 
 To let snow settle, it reads the *positions* of your windows and the Dock, never what's in them, and it asks for no special permissions. The wallpaper's foreground is found on your Mac with Apple's Vision framework. It keeps a small log of its own events in `~/Library/Logs/DesktopSnow.log`.
 

@@ -1,7 +1,8 @@
 import AppKit
 
 /// Asks GitHub about once a day whether there's a newer version. It sends
-/// nothing about you, downloads nothing, and can be turned off in Options.
+/// nothing about you, downloads nothing, and can be turned off in Options. It
+/// also asks whenever you choose Check for Updates.
 @MainActor
 enum Updates {
     static let page = URL(string: "https://github.com/LakshyaSingh/desktop-snow/releases/latest")!
@@ -10,21 +11,24 @@ enum Updates {
 
     static var current: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0" }
 
-    /// Calls back with the new version's number, if there is one.
-    static func check(_ found: @escaping @MainActor (String) -> Void) {
+    enum Answer { case newer(String), latest, failed }
+
+    /// Asks at most once a day, unless it's wanted `now`.
+    static func check(now: Bool = false, _ answer: @escaping @MainActor (Answer) -> Void) {
         let d = UserDefaults.standard, last = d.object(forKey: "updateCheck") as? Date ?? .distantPast
-        guard Date().timeIntervalSince(last) > 86_400 || last > Date(), Date().timeIntervalSince(asked) > 3600 else { return }
+        guard now || (Date().timeIntervalSince(last) > 86_400 || last > Date()) && Date().timeIntervalSince(asked) > 3600 else { return }
         asked = Date()
         var r = URLRequest(url: api, timeoutInterval: 20)
         r.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         let session = URLSession(configuration: .ephemeral) // no cookies, nothing kept
         session.dataTask(with: r) { data, response, _ in
-            guard (response as? HTTPURLResponse)?.statusCode == 200, let data, let version = version(in: data) else { return }
+            let version = (response as? HTTPURLResponse)?.statusCode == 200 ? data.flatMap(version(in:)) : nil
             DispatchQueue.main.async { MainActor.assumeIsolated {
+                guard let version else { return answer(.failed) }
                 let d = UserDefaults.standard
                 d.set(Date(), forKey: "updateCheck")
                 d.set(version, forKey: "latestVersion")
-                if isNewer(version, than: current) { found(version) }
+                answer(isNewer(version, than: current) ? .newer(version) : .latest)
             } }
         }.resume()
         session.finishTasksAndInvalidate()

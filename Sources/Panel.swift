@@ -97,6 +97,11 @@ if !snow.isSnowing {
             }
             .accessibilityValue(showsOptions ? "Shown" : "Hidden")
             Spacer()
+            if snow.newVersion == nil {
+                Button(snow.updateNote ?? "Check for Updates", action: snow.checkForUpdateNow).contentTransition(.opacity)
+                    .animation(.easeInOut(duration: 0.2), value: snow.updateNote)
+                Spacer()
+            }
             Button("Quit") { NSApp.terminate(nil) }.keyboardShortcut("q")
         }
         .buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary).padding(.horizontal, 4)

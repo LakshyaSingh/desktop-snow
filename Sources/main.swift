@@ -441,6 +441,7 @@ final class SnowController: ObservableObject {
     private var fronts: [SnowWindow] = [] // the decorations, when the snow stays on the desktop
     private var fields: [CGDirectDisplayID: SnowField] = [:]
     private var decor: [CGDirectDisplayID: Decor] = [:]
+    private var covered: Set<CGDirectDisplayID> = [] // screens showing a full-screen app: left clear
     private var desktops: [CGDirectDisplayID: WallpaperSnow] = [:]
     private var trees: [CGDirectDisplayID: Tree] = [:]
     private var snowmen: [CGDirectDisplayID: Snowman] = [:]
@@ -478,12 +479,13 @@ final class SnowController: ObservableObject {
     private lazy var overlay = OverlaySpace()
     @Published var checksForUpdates: Bool { didSet { defaults.set(checksForUpdates, forKey: "updates"); if !checksForUpdates { newVersion = nil }; checkForUpdate() } }
     @Published private(set) var newVersion: String?
+    @Published private(set) var updateNote: String? // what the menu says after Check for Updates
     /// System Settings › Accessibility › Reduce Motion.
     @Published private(set) var isStill = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     @Published var opensAtLogin = SMAppService.mainApp.status == .enabled
     @Published var loginError: String?
     /// The menu's little scene only moves while someone can see it.
-    @Published var isMenuOpen = false { didSet { if isMenuOpen { checkForUpdate() } } }
+    @Published var isMenuOpen = false { didSet { if isMenuOpen { checkForUpdate() } else { updateNote = nil } } }
 
     init() {
         let d = UserDefaults.standard
@@ -565,6 +567,7 @@ final class SnowController: ObservableObject {
     /// plan reaches a second further than it needs to.
     private func tick() {
         let now = CACurrentMediaTime()
+        if FullScreen.screens() != covered { spaceChanged() } // macOS doesn't always say
         deepen(now)
         if lookAtWindows() { follow(now) }
         for w in windows {
@@ -627,7 +630,20 @@ final class SnowController: ObservableObject {
     private func checkForUpdate() {
         guard checksForUpdates else { return }
         newVersion = Updates.known
-        Updates.check { [weak self] in if self?.checksForUpdates == true { self?.newVersion = $0 } }
+        Updates.check { [weak self] in if self?.checksForUpdates == true, case .newer(let v) = $0 { self?.newVersion = v } }
+    }
+
+    /// Asked for in the menu: checks right away, and always answers.
+    func checkForUpdateNow() {
+        guard updateNote != "Checking…" else { return }
+        updateNote = "Checking…"
+        Updates.check(now: true) { [weak self] in
+            switch $0 {
+            case .newer(let v): self?.newVersion = v; self?.updateNote = nil
+            case .latest: self?.newVersion = nil; self?.updateNote = "\(Updates.current) is the latest"
+            case .failed: self?.updateNote = "Couldn’t check"
+            }
+        }
     }
 
     /// Reads where windows are. True if any of them moved.
@@ -638,7 +654,7 @@ final class SnowController: ObservableObject {
         lastLook = now
         var any = false
         for screen in NSScreen.screens {
-            guard let d = decor[screen.displayID] else { continue }
+            guard !covered.contains(screen.displayID), let d = decor[screen.displayID] else { continue }
             let desktop = Desktop.read(screen)
             d.frost?.banners = desktop.banners
             d.lights?.end = desktop.banners.map(\.minX).min()
@@ -678,7 +694,7 @@ final class SnowController: ObservableObject {
         let p = NSEvent.mouseLocation, now = CACurrentMediaTime(), last = pointer
         pointer = (p, now)
         for screen in NSScreen.screens {
-            guard let d = decor[screen.displayID] else { continue }
+            guard !covered.contains(screen.displayID), let d = decor[screen.displayID] else { continue }
             let local = CGPoint(x: p.x - screen.frame.minX, y: p.y - screen.frame.minY)
             d.lights?.pointer(at: local)
             d.frost?.pointer(at: local)
@@ -726,7 +742,7 @@ final class SnowController: ObservableObject {
     private func makeWindows() {
         (windows, fronts) = ([], [])
         for screen in NSScreen.screens {
-            guard let field = fields[screen.displayID] else { continue }
+            guard !covered.contains(screen.displayID), let field = fields[screen.displayID] else { continue }
             let front = SnowWindow(screen: screen)
             front.level = Self.high
             if behindWindows {
@@ -750,7 +766,24 @@ final class SnowController: ObservableObject {
     }
 
     private func retire(_ old: [SnowWindow]) {
-        old.forEach { overlay?.remove($0); $0.orderOut(nil) }
+        let leaving = old.filter { covered.contains($0.displayID) }
+        leaving.forEach { $0.fade(in: false) }
+        old.filter { !leaving.contains($0) }.forEach { overlay?.remove($0); $0.orderOut(nil) }
+        guard !leaving.isEmpty else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            MainActor.assumeIsolated { leaving.forEach { self?.overlay?.remove($0); $0.orderOut(nil) } }
+        }
+    }
+
+    /// Notes which screens show a full-screen app. Returns those just uncovered.
+    @discardableResult
+    private func lookForFullScreen() -> Set<CGDirectDisplayID> {
+        let was = covered
+        covered = FullScreen.screens()
+        for (id, t) in trees { t.isCovered = covered.contains(id) }
+        for (id, s) in snowmen { s.isCovered = covered.contains(id) }
+        for (id, d) in desktops { d.isCovered = covered.contains(id) }
+        return was.subtracting(covered)
     }
 
     /// Rebuilds after a setting, power or display change, keeping each
@@ -818,6 +851,7 @@ final class SnowController: ObservableObject {
             }
         }
         chooseSpeaker()
+        lookForFullScreen()
         lookAtWindows()
         makeWindows()
         start()
@@ -825,9 +859,9 @@ final class SnowController: ObservableObject {
     }
 
     func lightFireworks() {
-        for (i, d) in decor.values.enumerated() { d.fireworks?.light(withSound: hasSounds && i == 0) } // one screen's worth of noise
+        for (i, d) in decor.filter({ !covered.contains($0.key) }).values.enumerated() { d.fireworks?.light(withSound: hasSounds && i == 0) } // one screen's worth of noise
     }
-    func sendSanta() { decor.values.forEach { $0.santa?.fly() } }
+    func sendSanta() { for (id, d) in decor where !covered.contains(id) { d.santa?.fly() } }
 
     /// macOS sometimes stops drawing the snow window after a Space switch (the
     /// flakes freeze mid-air), while new windows always draw. The scene itself
@@ -835,13 +869,17 @@ final class SnowController: ObservableObject {
     /// invisible and the snow simply keeps falling.
     private func spaceChanged() {
         guard isRunning else { return }
+        let back = lookForFullScreen()
         lookAtWindows(spaceChanged: true)
         let old = windows + fronts
         makeWindows()
-        desktops.values.forEach { $0.spaceChanged() }
-        trees.values.forEach { $0.open() }
-        snowmen.values.forEach { $0.refresh() }
-        SnowLog.write("space changed")
+        (windows + fronts).filter { back.contains($0.displayID) }.forEach { $0.fade(in: true) }
+        // Those just uncovered are already fading back in.
+        func isSettled(_ id: CGDirectDisplayID) -> Bool { !covered.contains(id) && !back.contains(id) }
+        for (id, d) in desktops where isSettled(id) { d.spaceChanged() }
+        for (id, t) in trees where isSettled(id) { t.open() }
+        for (id, s) in snowmen where isSettled(id) { s.refresh() }
+        SnowLog.write("space changed\(covered.isEmpty ? "" : ", full screen")")
         DispatchQueue.main.async { [weak self] in self?.retire(old) }
     }
 
