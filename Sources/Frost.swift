@@ -13,7 +13,7 @@ final class Frost {
         var parted: CGImage? // the same ice, kept off the tree
         var isParted = false
         var pristine: CGImage { isParted ? parted ?? whole : whole }
-        var thaw = 0 { didSet { if thaw == 0 { wiped = [] } } } // steps left until frozen over again
+        var thaw = 0 { didSet { if thaw < 15 { wiped = [] } } } // steps left until frozen over again; by 14, half back
         var wiped: Set<Int> = [] // which spots of `spots` are clear
         lazy var spots: [CGRect] = {
             let n = max(1, (frame.width / 24).rounded()), m = max(1, (frame.height / 24).rounded()), w = frame.width / n, h = frame.height / m
@@ -125,10 +125,11 @@ final class Frost {
         }
     }
 
-    /// Where there's ice to touch. What it covered can be reached once it's wiped away.
+    /// Where there's ice to touch, with room for a fingertip that lands just off
+    /// it. What it covered can be reached once it's wiped away.
     var ice: [CGRect] {
         tiles.flatMap { t in
-            banners.contains { $0.intersects(t.frame) } ? [] : t.wiped.isEmpty ? [t.frame] : t.spots.indices.filter { !t.wiped.contains($0) }.map { t.spots[$0] }
+            banners.contains { $0.intersects(t.frame) } ? [] : t.wiped.isEmpty ? [t.frame.insetBy(dx: -16, dy: -16)] : t.spots.indices.filter { !t.wiped.contains($0) }.map { t.spots[$0] }
         }
     }
 

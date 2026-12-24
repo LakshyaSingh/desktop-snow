@@ -8,7 +8,7 @@ extension NSScreen {
 /// only to the window under it, as a click and drag, so this one lies on the
 /// desktop, beneath every app, and catches those that land on something to
 /// play with. A trackpad's pointer is left to click whatever is there: the
-/// window steps aside while it's near.
+/// window steps aside round it.
 @MainActor
 final class TouchCatcher {
     enum Phase { case began, moved, ended }
@@ -17,7 +17,7 @@ final class TouchCatcher {
     private let window: NSPanel, view: CatchView
     private(set) var touchedAt: CFTimeInterval = -.infinity
     private(set) var isTouching = false
-    private var isAside = false, pointedAt: CFTimeInterval = 0
+    private var pointer: CGPoint?, pointedAt: CFTimeInterval = 0, finger = CGPoint(x: -1000, y: -1000)
 
     /// `touched` is told where on this screen the finger is.
     init(screen: NSScreen, touched: @escaping (CGPoint, Phase) -> Void, pointed: @escaping () -> Void) {
@@ -37,8 +37,7 @@ final class TouchCatcher {
         window.contentView = view
         window.setFrame(frame, display: false)
         view.touched = { [weak self] p, phase in
-            guard let self else { return }
-            (self.isTouching, self.touchedAt) = (phase != .ended, CACurrentMediaTime())
+            self?.note(p, phase)
             touched(p, phase)
         }
         view.pointed = pointed
@@ -53,17 +52,32 @@ final class TouchCatcher {
 
     /// A mouse or trackpad moved its pointer here; fingers don't have one.
     func pointer(at p: CGPoint) {
-        let aside = areas.contains { $0.insetBy(dx: -24, dy: -24).contains(p) }
-        pointedAt = CACurrentMediaTime()
-        if !isTouching, aside != isAside { isAside = aside; reshape() }
+        // macOS leaves the pointer where a finger was, which isn't pointing.
+        guard !isTouching, hypot(p.x - finger.x, p.y - finger.y) > 4 else { return }
+        (pointedAt, finger) = (CACurrentMediaTime(), CGPoint(x: -1000, y: -1000))
+        let was = aside
+        pointer = p
+        if aside != was { reshape() }
+    }
+
+    /// A finger is here, whichever window it's on.
+    func note(_ p: CGPoint, _ phase: Phase) {
+        (isTouching, touchedAt, finger) = (phase != .ended, CACurrentMediaTime(), p)
+    }
+
+    /// The areas near the pointer.
+    private var aside: [CGRect] {
+        guard let pointer else { return [] }
+        return areas.filter { $0.insetBy(dx: -60, dy: -60).contains(pointer) }
     }
 
     /// Back again once the pointer has been left alone for a while.
-    func settle() { if isAside, CACurrentMediaTime() - pointedAt > 8 { isAside = false; reshape() } }
+    func settle() { if pointer != nil, CACurrentMediaTime() - pointedAt > 5 { pointer = nil; reshape() } }
 
     private func reshape() {
         let path = CGMutablePath()
-        if !isAside { areas.forEach { path.addRect($0) } }
+        let aside = aside
+        areas.forEach { if !aside.contains($0) { path.addRect($0) } }
         quietly { view.shape.path = path }
     }
 

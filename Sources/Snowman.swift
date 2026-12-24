@@ -9,6 +9,7 @@ final class Snowman {
 
     private let screen: NSScreen
     let frame: CGRect // of the screen
+    var missed: (NSPoint, TouchCatcher.Phase) -> Void = { _, _ in }
     private var window: NSPanel?
     private var body = CALayer() // him and the mound he stands on
     private var man = CALayer()
@@ -106,6 +107,7 @@ final class Snowman {
         let art = CGRect(x: 24, y: place.minY, width: place.width, height: place.height)
         let view = FigureView(frame: CGRect(origin: .zero, size: room.size), outline: picture, art: art, label: "Snowman")
         view.clicked = { [weak self] in self?.hop() }
+        view.missed = { [weak self] in self?.missed($0, $1) }
         view.wantsLayer = true
         quietly {
             body = CALayer()

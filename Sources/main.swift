@@ -709,6 +709,7 @@ final class SnowController: ObservableObject {
     /// A finger is on something that can be touched; see TouchCatcher.
     private func touched(_ id: CGDirectDisplayID, at p: CGPoint, _ phase: TouchCatcher.Phase) {
         guard !covered.contains(id), let d = decor[id] else { return }
+        catchers[id]?.note(p, phase)
         let now = CACurrentMediaTime(), last = finger
         finger = phase == .ended ? nil : (p, now)
         pointer = nil // the trackpad's starts afresh
@@ -725,7 +726,7 @@ final class SnowController: ObservableObject {
     /// wiped can still be rubbed for a moment.
     private func aimCatchers() {
         for c in catchers.values { c.settle() }
-        for (id, c) in catchers where !c.isTouching && CACurrentMediaTime() - c.touchedAt > 1.5 {
+        for (id, c) in catchers where !c.isTouching && CACurrentMediaTime() - c.touchedAt > 4 {
             guard !covered.contains(id), let d = decor[id] else { c.areas = []; continue }
             c.areas = (d.frost?.ice ?? []) + (d.piles?.drifts ?? [])
         }
@@ -854,11 +855,16 @@ final class SnowController: ObservableObject {
                 if trees[id] == nil {
                     let t = Tree(screen: screen, isLit: isTreeLit)
                     t.clicked = { [weak self] in self?.isTreeLit.toggle() }
+                    t.missed = { [weak self, o = t.frame.origin] in self?.touched(id, at: CGPoint(x: $0.x - o.x, y: $0.y - o.y), $1) }
                     t.open()
                     trees[id] = t
                 }
                 trees[id]?.twinkles = !isSaving && !isStill
-                if snowmen[id] == nil { snowmen[id] = Snowman(screen: screen) }
+                if snowmen[id] == nil {
+                    let s = Snowman(screen: screen)
+                    s.missed = { [weak self, o = s.frame.origin] in self?.touched(id, at: CGPoint(x: $0.x - o.x, y: $0.y - o.y), $1) }
+                    snowmen[id] = s
+                }
                 snowmen[id]?.isStill = isStill
             }
             if fields[id]?.size != size {
