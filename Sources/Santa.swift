@@ -23,6 +23,7 @@ final class Santa {
     private var gallop: [CGImage] = [] // only held while he's flying
     private var sleigh: CGImage?
     private var sound: Boom?
+    var fliesAlone = true // not when macOS is asked for less motion: then only when sent
     var isHeard = false // on one screen only, and only with sounds on
     var fps: Float = 60
 
@@ -48,7 +49,7 @@ final class Santa {
             quietly { root.sublayers = nil }
             (gallop, sleigh, sound) = ([], nil, nil)
         }
-        if now >= next { fly() }
+        if now >= next, fliesAlone { fly() }
     }
 
     func fly() {

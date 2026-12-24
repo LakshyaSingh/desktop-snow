@@ -16,6 +16,9 @@ final class Lights {
     private var layers: [CALayer] = []
     private var pushed: Set<Int> = []
     private var root = CALayer()
+    private var cord = CAShapeLayer()
+    /// Where a notification begins; the string stops short of it.
+    var end: CGFloat? { didSet { if end != oldValue { shorten() } } }
     var twinkles = true // steady when saving battery
     var isHidden = false { didSet { if isHidden != oldValue { root.opacity = isHidden ? 0 : 1 } } } // fades
 
@@ -40,7 +43,8 @@ final class Lights {
         root.allowsGroupOpacity = false
         layers = []
         pushed = []
-        let cord = CAShapeLayer(), path = CGMutablePath()
+        cord = CAShapeLayer()
+        let path = CGMutablePath()
         path.move(to: CGPoint(x: 0, y: wire(0)))
         for x in stride(from: CGFloat(5), through: width + 5, by: 5) { path.addLine(to: CGPoint(x: x, y: wire(min(x, width)))) }
         cord.path = path
@@ -72,6 +76,12 @@ final class Lights {
             layers.append(l)
         }
         parent.addSublayer(root)
+        if end != nil { shorten() }
+    }
+
+    private func shorten() {
+        cord.strokeEnd = min(1, (end ?? width + 5) / (width + 5)) // fades and draws back by itself
+        for (b, l) in zip(plan, layers) { l.opacity = b.x > (end ?? .infinity) - 14 ? 0 : 1 }
     }
 
     func pointer(at p: CGPoint) {

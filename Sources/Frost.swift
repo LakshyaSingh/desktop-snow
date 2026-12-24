@@ -49,6 +49,7 @@ final class Frost {
         t.layer = CALayer()
         t.layer.frame = t.frame
         t.layer.contents = t.thaw > 0 ? t.ctx.makeImage() : t.pristine
+        if banners.contains(where: { $0.intersects(t.frame) }) { t.layer.opacity = 0 }
         root.addSublayer(t.layer)
     }
 
@@ -108,6 +109,14 @@ final class Frost {
             (fade.type, fade.duration) = (.fade, 0.4)
             t.layer.add(fade, forKey: "part")
             quietly { t.layer.contents = t.pristine }
+        }
+    }
+
+    /// Clears the ice from in front of notifications while they're up.
+    var banners: [CGRect] = [] {
+        didSet {
+            guard banners != oldValue else { return }
+            for t in tiles { t.layer.opacity = banners.contains { $0.intersects(t.frame) } ? 0 : 1 } // fades
         }
     }
 

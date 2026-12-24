@@ -19,6 +19,12 @@ between them. `glow.py` adds the soft glow; it needs ffmpeg and Python with NumP
 
 The first, simpler team is still here in `scene.metal`; `render.swift` renders it.
 
+The snowman is `snowman.metal`, a small path tracer. To render him (a few seconds):
+
+    swiftc -O render.swift -o /tmp/render
+    /tmp/render snowman.metal /tmp snowman 800 420 1
+    sips -Z 480 /tmp/snowman-00.png --out snowman/snowman.png
+
 The frost is grown, not drawn: `frost.metal` simulates ice crystals freezing in from
 two edges of a cold pane. To grow another corner (about half a minute):
 

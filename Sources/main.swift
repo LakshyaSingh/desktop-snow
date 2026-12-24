@@ -3,6 +3,7 @@
 
 import AppKit
 import Combine
+import IOKit.pwr_mgt
 import QuartzCore
 import ServiceManagement
 import SwiftUI
@@ -442,11 +443,16 @@ final class SnowController: ObservableObject {
     private var decor: [CGDirectDisplayID: Decor] = [:]
     private var desktops: [CGDirectDisplayID: WallpaperSnow] = [:]
     private var trees: [CGDirectDisplayID: Tree] = [:]
+    private var snowmen: [CGDirectDisplayID: Snowman] = [:]
     private let wind = Wind()
     private var timer: Timer?
     private var chase: Timer? // follows a window being dragged
     private var chaseUntil: CFTimeInterval = 0
     private var lastLook: CFTimeInterval = 0
+    private var pointer: (at: CGPoint, time: CFTimeInterval)?
+    private var depth: CGFloat = 0 // how far the snow has deepened while nobody was here
+    private var backAt: CFTimeInterval = 0, buryUntil: CFTimeInterval = 0
+    private var leftAt: Date? // when the screen went to sleep or was locked
     private var monitors: [Any] = []
     private var activity: NSObjectProtocol?
     private lazy var power = PowerWatch { [weak self] in self?.rebuild() }
@@ -470,10 +476,14 @@ final class SnowController: ObservableObject {
     @Published var hasFrost: Bool { didSet { defaults.set(hasFrost, forKey: "frost"); rebuild() } }
     @Published var hasWallpaperSnow: Bool { didSet { defaults.set(hasWallpaperSnow, forKey: "wallpaperSnow"); rebuild() } }
     private lazy var overlay = OverlaySpace()
+    @Published var checksForUpdates: Bool { didSet { defaults.set(checksForUpdates, forKey: "updates"); if !checksForUpdates { newVersion = nil }; checkForUpdate() } }
+    @Published private(set) var newVersion: String?
+    /// System Settings › Accessibility › Reduce Motion.
+    @Published private(set) var isStill = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     @Published var opensAtLogin = SMAppService.mainApp.status == .enabled
     @Published var loginError: String?
     /// The menu's little scene only moves while someone can see it.
-    @Published var isMenuOpen = false
+    @Published var isMenuOpen = false { didSet { if isMenuOpen { checkForUpdate() } } }
 
     init() {
         let d = UserDefaults.standard
@@ -492,6 +502,15 @@ final class SnowController: ObservableObject {
         hasFireworks = flag("fireworks")
         hasSounds = flag("sounds")
         hasWallpaperSnow = flag("wallpaperSnow")
+        checksForUpdates = flag("updates")
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
+                                                          object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.isStill != NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+                self.isStill.toggle()
+                self.snowfallChanged()
+            }
+        }
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.rebuild() }
@@ -504,7 +523,7 @@ final class SnowController: ObservableObject {
         DistributedNotificationCenter.default().addObserver(forName: .init("AppleInterfaceThemeChangedNotification"), object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.desktops.values.forEach { $0.appearanceChanged() } }
         }
-        DispatchQueue.main.async { self.rebuild() }
+        DispatchQueue.main.async { self.rebuild(); self.checkForUpdate() }
     }
 
     // MARK: Going easy
@@ -512,7 +531,7 @@ final class SnowController: ObservableObject {
     private var isSaving: Bool { savesBattery && (power.isSaving || defaults.bool(forKey: "pretendBattery")) }
     /// Snow is slow, so 60 frames a second looks the same as 120 for less work.
     private var fps: Float { (defaults.object(forKey: "fps") as? Double).map(Float.init) ?? (isSaving ? 30 : 60) }
-    private var liveAmount: Double { !hasSnowfall ? 0 : isSaving ? amount * 0.6 : amount }
+    private var liveAmount: Double { !hasSnowfall || isStill ? 0 : isSaving ? amount * 0.6 : amount }
     /// Off, or nobody can see the screen.
     private var isRunning: Bool { isSnowing && !power.isAway }
 
@@ -528,11 +547,12 @@ final class SnowController: ObservableObject {
     }
 
     private func snowfallChanged() {
-        guard isRunning, !hasSnowfall else { return rebuild() }
+        guard isRunning, !hasSnowfall || isStill else { return rebuild() }
         for f in fields.values { f.amount = 0; f.clear() }
         showAll()
         desktops.values.forEach { $0.melt() }
         desktops = [:]
+        if isStill { rebuild() }
     }
 
     private func amountChanged() {
@@ -545,6 +565,7 @@ final class SnowController: ObservableObject {
     /// plan reaches a second further than it needs to.
     private func tick() {
         let now = CACurrentMediaTime()
+        deepen(now)
         if lookAtWindows() { follow(now) }
         for w in windows {
             guard let f = fields[w.displayID] else { continue }
@@ -552,6 +573,10 @@ final class SnowController: ObservableObject {
                 let landed = f.collectLandings(until: now)
                 if let piles = d.piles {
                     for l in landed { piles.deposit(on: l.window, x: l.x, flake: l.flake) }
+                    if hasSnowfall {
+                        if now < buryUntil { piles.bury() }
+                        if now - backAt < 1 { piles.grow(0.02) } else if isStill { piles.grow(0.003, to: 0.7) }
+                    }
                     piles.settle()
                 }
                 d.santa?.tick(now)
@@ -560,22 +585,65 @@ final class SnowController: ObservableObject {
             }
             if f.advance(to: now) { w.snow.show(f, fps: fps) }
         }
-        if hasFireworks, Fireworks.isMidnight() { lightFireworks() }
+        snowmen.values.forEach { $0.tick(now) }
+        if hasFireworks, !isStill, Fireworks.isMidnight() { lightFireworks() }
         desktops.values.forEach { $0.tick(now) }
+    }
+
+    /// The snow gets deeper while nobody is at the Mac, and slowly shrinks back
+    /// once they are, so it's never in the way for long.
+    private func deepen(_ now: CFTimeInterval) {
+        if hasSnowfall, Self.idle > 180, !Self.isWatching {
+            depth = min(1, depth + 0.5 / 600)
+            backAt = now
+        } else if depth > 0, now - backAt > 25 {
+            depth = max(0, depth - 0.5 / 75)
+        }
+        decor.values.forEach { $0.piles?.depth = depth }
+    }
+
+    /// Seconds since anyone touched the keyboard, mouse or trackpad.
+    private static var idle: Double { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!) }
+
+    /// Something is keeping the screen awake: a film, a call or a presentation.
+    private static var isWatching: Bool {
+        var found: Unmanaged<CFDictionary>?
+        guard IOPMCopyAssertionsStatus(&found) == kIOReturnSuccess, let all = found?.takeRetainedValue() as? [String: Int] else { return false }
+        return (all[kIOPMAssertionTypePreventUserIdleDisplaySleep] ?? 0) > 0 || (all[kIOPMAssertionTypeNoDisplaySleep] ?? 0) > 0
+    }
+
+    /// Coming back to a screen that was asleep or locked: it kept snowing.
+    private func welcomeBack() {
+        guard let left = leftAt else { return }
+        leftAt = nil
+        let minutes = Date().timeIntervalSince(left) / 60
+        guard hasSnowfall, minutes > 3 else { return }
+        let now = CACurrentMediaTime()
+        (depth, backAt, buryUntil) = (max(depth, CGFloat(min(1, max(0.35, minutes / 15)))), now, now + 3)
+        SnowLog.write("back after \(Int(minutes)) min, depth \(String(format: "%.2f", depth))")
+        if minutes > 10, Bool.random() { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { MainActor.assumeIsolated { self.snowmen.values.forEach { $0.arrive() } } } }
+    }
+
+    private func checkForUpdate() {
+        guard checksForUpdates else { return }
+        newVersion = Updates.known
+        Updates.check { [weak self] in if self?.checksForUpdates == true { self?.newVersion = $0 } }
     }
 
     /// Reads where windows are. True if any of them moved.
     @discardableResult
     private func lookAtWindows(spaceChanged: Bool = false) -> Bool {
-        guard hasPiles || hasLights || (hasTree && hasFrost) else { return false }
+        guard hasPiles || hasLights || hasFrost else { return false }
         let now = CACurrentMediaTime()
         lastLook = now
         var any = false
         for screen in NSScreen.screens {
             guard let d = decor[screen.displayID] else { continue }
             let desktop = Desktop.read(screen)
+            d.frost?.banners = desktop.banners
+            d.lights?.end = desktop.banners.map(\.minX).min()
             d.frost?.see(behindWindows ? [] : desktop.windows.map(\.rect)) // behind them, it needn't care
-            d.lights?.isHidden = desktop.menuBar == 0 // a full-screen app is in front
+            d.lights?.isHidden = desktop.menuBar == 0 || desktop.isOverview // a full-screen app is in front, or the names of the Spaces
             guard let moved = d.piles?.update(desktop, now: now, spaceChanged: spaceChanged), !moved.isEmpty else { continue }
             any = true
             if let f = fields[screen.displayID], f.windowsMoved(moved) {
@@ -607,12 +675,16 @@ final class SnowController: ObservableObject {
     }
 
     private func pointerMoved() {
-        let p = NSEvent.mouseLocation
+        let p = NSEvent.mouseLocation, now = CACurrentMediaTime(), last = pointer
+        pointer = (p, now)
         for screen in NSScreen.screens {
             guard let d = decor[screen.displayID] else { continue }
             let local = CGPoint(x: p.x - screen.frame.minX, y: p.y - screen.frame.minY)
             d.lights?.pointer(at: local)
             d.frost?.pointer(at: local)
+            if let last, now - last.time < 0.5 {
+                d.piles?.sweep(from: CGPoint(x: last.at.x - screen.frame.minX, y: last.at.y - screen.frame.minY), to: local, dt: now - last.time)
+            }
         }
     }
 
@@ -630,7 +702,7 @@ final class SnowController: ObservableObject {
         func watch(_ mask: NSEvent.EventTypeMask, _ act: @escaping @MainActor () -> Void) {
             if let m = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { _ in MainActor.assumeIsolated(act) }) { monitors.append(m) }
         }
-        if hasLights || hasFrost { watch([.mouseMoved, .leftMouseDragged]) { [weak self] in self?.pointerMoved() } }
+        if hasLights || hasFrost || hasPiles { watch([.mouseMoved, .leftMouseDragged]) { [weak self] in self?.pointerMoved() } }
         if hasPiles {
             watch(.leftMouseDragged) { [weak self] in self?.chaseWindows() }
             // A click may have closed or raised a window.
@@ -687,18 +759,22 @@ final class SnowController: ObservableObject {
         let old = windows + fronts
         (windows, fronts) = ([], [])
         guard isRunning else {
+            if isSnowing { if leftAt == nil { leftAt = Date(timeIntervalSinceNow: -Self.idle) } } else { (leftAt, depth) = (nil, 0) }
             stop()
             desktops.values.forEach { $0.close() }
             trees.values.forEach { $0.close() }
+            snowmen.values.forEach { $0.close() }
             hush()
-            (fields, decor, desktops, trees) = ([:], [:], [:], [:])
+            (fields, decor, desktops, trees, snowmen) = ([:], [:], [:], [:], [:])
             return retire(old)
         }
+        welcomeBack()
         let screens = NSScreen.screens, ids = Set(screens.map(\.displayID))
         fields = fields.filter { ids.contains($0.key) }
         decor = decor.filter { ids.contains($0.key) }
-        for (id, d) in desktops where !ids.contains(id) || !hasWallpaperSnow || !hasSnowfall || isSaving { d.close(); desktops[id] = nil }
+        for (id, d) in desktops where !ids.contains(id) || !hasWallpaperSnow || !hasSnowfall || isSaving || isStill { d.close(); desktops[id] = nil }
         for (id, t) in trees where !hasTree || !ids.contains(id) || t.frame != screens.first(where: { $0.displayID == id })?.frame { t.close(); trees[id] = nil }
+        for (id, s) in snowmen where !hasTree || !ids.contains(id) || s.frame != screens.first(where: { $0.displayID == id })?.frame { s.close(); snowmen[id] = nil }
         for screen in screens {
             let id = screen.displayID, size = screen.frame.size
             if hasTree {
@@ -708,7 +784,9 @@ final class SnowController: ObservableObject {
                     t.open()
                     trees[id] = t
                 }
-                trees[id]?.twinkles = !isSaving
+                trees[id]?.twinkles = !isSaving && !isStill
+                if snowmen[id] == nil { snowmen[id] = Snowman(screen: screen) }
+                snowmen[id]?.isStill = isStill
             }
             if fields[id]?.size != size {
                 fields[id] = SnowField(size: size, amount: liveAmount, wind: wind, now: CACurrentMediaTime())
@@ -724,13 +802,15 @@ final class SnowController: ObservableObject {
             d.santa = hasSanta ? d.santa ?? Santa(size: size) : nil
             d.frost = hasFrost ? d.frost ?? Frost(size: size) : nil
             d.frost?.tree = hasTree ? Tree.place(on: size) : nil
-            d.lights?.twinkles = !isSaving
+            d.lights?.twinkles = !isSaving && !isStill
+            d.santa?.fliesAlone = !isStill
+            d.piles?.depth = depth
             d.piles?.fps = fps
             d.santa?.fps = fps
             d.fireworks = d.fireworks ?? Fireworks(size: size)
             d.fireworks?.fps = fps
             field.landing = hasPiles ? { [weak p = d.piles] a, b in MainActor.assumeIsolated { p?.landing(from: a, to: b) } } : nil
-            if hasWallpaperSnow, hasSnowfall, !isSaving {
+            if hasWallpaperSnow, hasSnowfall, !isSaving, !isStill {
                 let w = desktops[id] ?? WallpaperSnow(screen: screen, amount: liveAmount * 0.7, wind: wind)
                 w.field.amount = liveAmount * 0.7
                 w.fps = fps
@@ -760,6 +840,7 @@ final class SnowController: ObservableObject {
         makeWindows()
         desktops.values.forEach { $0.spaceChanged() }
         trees.values.forEach { $0.open() }
+        snowmen.values.forEach { $0.refresh() }
         SnowLog.write("space changed")
         DispatchQueue.main.async { [weak self] in self?.retire(old) }
     }
@@ -776,6 +857,7 @@ final class SnowController: ObservableObject {
 
     var amountLabel: String {
         guard hasSnowfall else { return "No snow falling" }
+        if isStill { return "Settling quietly, for Reduce Motion" }
         switch amount {
         case ..<0.6: return "Flurries"
         case ..<1.3: return "Gentle"

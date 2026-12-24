@@ -45,7 +45,8 @@ hdiutil convert -quiet "$RAW" -format ULFO -o "$OUT"
 rm -rf "$STAGE"
 # Make sure of it before anyone publishes this.
 MNT="$WORK/check"; mkdir "$MNT"; hdiutil attach -quiet -readonly -nobrowse -mountpoint "$MNT" "$OUT"
-if grep -raqiF "$(id -un)" "$MNT/.DS_Store" "$MNT/$NAME.app"; then LEAK=1; fi
+# The project's own web address, used by the update check, is meant to be there.
+if find "$MNT/.DS_Store" "$MNT/$NAME.app" -type f -exec cat {} + | LC_ALL=C sed -E 's#github\.com/(repos/)?LakshyaSingh/desktop-snow##g' | LC_ALL=C grep -aciF "$(id -un)" >/dev/null; then LEAK=1; fi
 hdiutil detach -quiet "$MNT"
 [ -z "${LEAK:-}" ] || { rm -f "$OUT"; echo "Your user name is inside the image, so it was deleted."; exit 1; }
 echo "Made $OUT"

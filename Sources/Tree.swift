@@ -39,7 +39,7 @@ final class Tree {
         w.animationBehavior = .none
         w.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         w.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
-        let view = TreeView(frame: CGRect(origin: .zero, size: size), outline: off)
+        let view = FigureView(frame: CGRect(origin: .zero, size: size), outline: off, art: CGRect(origin: .zero, size: size), label: "Christmas tree")
         view.clicked = { [weak self] in self?.clicked() }
         view.wantsLayer = true
         let whole = view.bounds
@@ -95,23 +95,26 @@ final class Tree {
     var number: Int? { window?.windowNumber }
 }
 
-/// Takes clicks on the tree itself, not on the empty corners round it.
-private final class TreeView: NSView {
+/// Takes clicks on the figure itself, not on the empty corners round it.
+final class FigureView: NSView {
     var clicked: () -> Void = {}
-    private let outline: NSBitmapImageRep
+    private let outline: NSBitmapImageRep, art: CGRect
 
-    init(frame: CGRect, outline: CGImage) {
+    /// `art` is where in the view the picture is.
+    init(frame: CGRect, outline: CGImage, art: CGRect, label: String) {
+        self.art = art
         self.outline = NSBitmapImageRep(cgImage: outline)
         super.init(frame: frame)
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
-        setAccessibilityLabel("Christmas tree")
+        setAccessibilityLabel(label)
     }
     required init?(coder: NSCoder) { fatalError() }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
-        let p = convert(point, from: superview), k = CGFloat(outline.pixelsWide) / bounds.width
-        let c = outline.colorAt(x: Int(p.x * k), y: Int((bounds.height - p.y) * k))
+        let p = convert(point, from: superview), k = CGFloat(outline.pixelsWide) / art.width
+        guard art.contains(p) else { return nil }
+        let c = outline.colorAt(x: Int((p.x - art.minX) * k), y: Int((art.maxY - p.y) * k))
         return (c?.alphaComponent ?? 0) > 0.2 ? self : nil
     }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }

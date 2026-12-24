@@ -7,13 +7,13 @@ struct SnowPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            WinterScene(isOn: snow.isSnowing, isSeen: snow.isMenuOpen, amount: snow.hasSnowfall ? snow.amount : nil)
+            WinterScene(isOn: snow.isSnowing, isSeen: snow.isMenuOpen, amount: snow.hasSnowfall && !snow.isStill ? snow.amount : nil)
                 .frame(height: 128)
                 .overlay(alignment: .bottom) { header }
             VStack(spacing: 14) {
                 Group {
                     decorations
-                    slider.padding(.horizontal, 4).disabled(!snow.hasSnowfall).opacity(snow.hasSnowfall ? 1 : 0.35)
+                    slider.padding(.horizontal, 4).disabled(!snow.hasSnowfall || snow.isStill).opacity(snow.hasSnowfall && !snow.isStill ? 1 : 0.35)
                         .animation(.easeInOut(duration: 0.25), value: snow.hasSnowfall)
                     HStack(spacing: 8) {
                         ActionButton(title: "Send Santa", action: snow.sendSanta) { SleighIcon() }
@@ -27,6 +27,7 @@ struct SnowPanel: View {
                 .disabled(!snow.isSnowing)
                 .opacity(snow.isSnowing ? 1 : 0.4)
                 .animation(.easeInOut(duration: 0.25), value: snow.isSnowing)
+                if let v = snow.newVersion { UpdateRow(version: v) }
                 Divider().opacity(0.6)
                 footer
                 if showsOptions { options }
@@ -80,7 +81,7 @@ if !snow.isSnowing {
             DecorTile(title: "Snow", symbol: "snowflake", tint: Color(red: 0.24, green: 0.55, blue: 0.98), isOn: $snow.hasSnowfall, help: "Falling snow")
             DecorTile(title: "Frost", symbol: "thermometer.snowflake", tint: Color(red: 0.25, green: 0.76, blue: 0.86), isOn: $snow.hasFrost, help: "Ice in the corners; wipe it away with the pointer")
             DecorTile(title: "Lights", symbol: "lightbulb.fill", tint: Color(red: 0.98, green: 0.66, blue: 0.16), isOn: $snow.hasLights, help: "String lights under the menu bar")
-            DecorTile(title: "Tree", symbol: "fir", tint: Color(red: 0.16, green: 0.60, blue: 0.34), isOn: $snow.hasTree, help: "A Christmas tree on your desktop; click it to light it up")
+            DecorTile(title: "Tree", symbol: "fir", tint: Color(red: 0.16, green: 0.60, blue: 0.34), isOn: $snow.hasTree, help: "A Christmas tree on your desktop, and now and then a snowman; click it to light it up")
             DecorTile(title: "Santa", symbol: "gift.fill", tint: Color(red: 0.89, green: 0.23, blue: 0.27), isOn: $snow.hasSanta, help: "Santa flies by now and then")
         }
     }
@@ -108,11 +109,12 @@ if !snow.isSnowing {
                 Text("Snow and frost").font(.system(size: 12.5))
                 where_
             }
-            OptionRow("Snow settles on windows", isOn: $snow.hasPiles)
+            OptionRow("Snow settles on windows and the Dock", isOn: $snow.hasPiles)
             OptionRow("Snow inside the wallpaper", isOn: $snow.hasWallpaperSnow)
             OptionRow("Fireworks at New Year", isOn: $snow.hasFireworks)
             OptionRow("Sounds", isOn: $snow.hasSounds)
             OptionRow("Ease off on battery", isOn: $snow.savesBattery)
+            OptionRow("Tell me about new versions", isOn: $snow.checksForUpdates)
             OptionRow("Open at login", isOn: Binding(get: { snow.opensAtLogin }, set: { snow.setOpensAtLogin($0) }))
             if let error = snow.loginError {
                 Text(error).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -296,6 +298,27 @@ struct ActionButton<Icon: View>: View {
         }
         .buttonStyle(PressStyle())
         .onHover { hovering = $0 }
+    }
+}
+
+/// Shown only when there's a newer version.
+struct UpdateRow: View {
+    let version: String
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Desktop Snow \(version) is out").font(.system(size: 12.5, weight: .semibold))
+                Text("You have \(Updates.current)").font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button { NSWorkspace.shared.open(Updates.page) } label: {
+                Text("Get it").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
+                    .padding(.horizontal, 13).padding(.vertical, 5).background(Capsule().fill(Color(red: 0.22, green: 0.52, blue: 0.96))).contentShape(Capsule())
+            }
+            .buttonStyle(PressStyle())
+        }
+        .padding(.horizontal, 12).padding(.vertical, 9)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(red: 0.22, green: 0.52, blue: 0.96).opacity(0.12)))
     }
 }
 

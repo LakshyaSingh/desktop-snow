@@ -7,9 +7,10 @@
 ## What it does
 
 - **Snow with real weather.** A breeze that comes and goes, and gusts that sweep across the screen. It keeps falling while you switch Spaces.
-- **Snowdrifts.** Flakes settle along the tops of your windows, even ones that fill the screen. Shake a window and the snow slides off; close it and the lot comes down.
+- **Snowdrifts.** Flakes settle along the Dock and the tops of your windows, even ones that fill the screen. Sweep the snow off with your pointer, or shake a window and it slides off. Close one and the lot comes down, landing on whatever is below.
+- **Deeper while you're away.** Take a break and you'll come back to a buried desktop, with drifts along the foot of the screen. They shrink back about a minute after you return.
 - **Santa.** A gilded sleigh and four galloping reindeer, with sleigh bells and a "Ho ho ho!". He visits more often on Christmas Eve.
-- **A Christmas tree** in the corner of your desktop. It stays behind your windows, its presents peeking out beside the Dock. Click it to light it up.
+- **A Christmas tree** in the corner of your desktop. It stays behind your windows, its presents peeking out beside the Dock. Click it to light it up. Now and then a snowman turns up beside it.
 - **Frost.** Ice creeps in from the corners. Wipe it away with your pointer and it slowly freezes over again.
 - **String lights** under the menu bar that twinkle, and swing out of the way of your pointer.
 - **Snow inside your wallpaper.** Flakes pass *behind* whatever stands in the foreground of the picture.
@@ -51,10 +52,13 @@ Snow is slow, so there's no need to work hard at it.
 - **It draws at 60 frames a second,** not 120. In testing that cut graphics power for plain snow from about 0.24 W to 0.14 W.
 - **It eases off on battery,** in Low Power Mode or when the Mac runs hot: fewer flakes, 30 frames a second, steady lights.
 - **It stops completely** when the screen is asleep or locked.
+- **It respects Reduce Motion.** With that switched on in System Settings, nothing falls or twinkles. Snow just settles quietly.
 
 ## Privacy
 
-It has no network code and collects nothing. To let snow settle, it reads the *positions* of your windows, never what's in them, and it asks for no special permissions. The wallpaper's foreground is found on your Mac with Apple's Vision framework. It keeps a small log of its own events in `~/Library/Logs/DesktopSnow.log`.
+It collects nothing. About once a day it asks GitHub whether there's a newer version, and tells you in the menu if there is; you can turn that off under **Options**. It never goes online for anything else.
+
+To let snow settle, it reads the *positions* of your windows and the Dock, never what's in them, and it asks for no special permissions. The wallpaper's foreground is found on your Mac with Apple's Vision framework. It keeps a small log of its own events in `~/Library/Logs/DesktopSnow.log`.
 
 ## How it's made
 
@@ -64,13 +68,14 @@ It's plain Swift with no dependencies. Most of the art is made by code too:
 | --- | --- |
 | **Santa's team** | Sculpted in 3D, with fur grown hair by hair, and rendered in Blender ([`art/blender`](art/blender)) to a 20-frame gallop |
 | **Christmas tree** | Also Blender: 1.4 million needles, 330 fairy lights and six presents ([`tree.py`](art/blender/tree.py)) |
+| **Snowman** | Path traced, so light bounces about in the snow as it really does ([`art/snowman.metal`](art/snowman.metal)) |
 | **Frost** | *Grown*, by simulating ice crystals freezing in from the edges of a cold pane ([`art/frost.metal`](art/frost.metal)) |
 | **Fireworks** | Every star follows its own path, with drag and gravity ([`Fireworks.swift`](Sources/Fireworks.swift)) |
 | **Icon** | Layers for Icon Composer, written by [`make-icon.mjs`](make-icon.mjs) |
 
 [`art/README.md`](art/README.md) explains how to make your own reindeer or frost.
 
-One thing to know: to keep snow falling smoothly through a Space switch, [`OverlaySpace`](Sources/main.swift) uses a private macOS feature. If a future macOS removes it, the app falls back to ordinary windows. It also means the app couldn't go on the Mac App Store as it is.
+One thing to know: to keep snow falling smoothly through a Space switch, [`OverlaySpace`](Sources/main.swift) uses a private macOS feature. If a future macOS removes it, the app falls back to ordinary windows. The Dock's outline comes from an undocumented call too ([`Desktop.swift`](Sources/Desktop.swift)); without it, the Dock would just stay bare. It also means the app couldn't go on the Mac App Store as it is.
 
 ## Credits
 
