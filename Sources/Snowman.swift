@@ -1,7 +1,7 @@
 import AppKit
 
 /// A snowman who turns up on the desktop now and then, usually while you're
-/// away, stands about for a while and melts. The art is made in art/snowman.metal.
+/// away, stands about for a while and melts. The art is made in art/blender/snowman.py.
 @MainActor
 final class Snowman {
     private static let height: CGFloat = 210

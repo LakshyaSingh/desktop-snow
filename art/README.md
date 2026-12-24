@@ -19,11 +19,13 @@ between them. `glow.py` adds the soft glow; it needs ffmpeg and Python with NumP
 
 The first, simpler team is still here in `scene.metal`; `render.swift` renders it.
 
-The snowman is `snowman.metal`, a small path tracer. To render him (a few seconds):
+The snowman is `blender/snowman.py`, down to the loops of yarn in his scarf. `VOX` is how
+finely the snow is modelled; it takes about two minutes:
 
-    swiftc -O render.swift -o /tmp/render
-    /tmp/render snowman.metal /tmp snowman 800 420 1
-    sips -Z 480 /tmp/snowman-00.png --out snowman/snowman.png
+    VOX=.005 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P blender/snowman.py -- 1600 200 /tmp/snowman.png
+    sips -Z 480 /tmp/snowman.png --out snowman/snowman.png
+
+An earlier, simpler one is still here in `snowman.metal`; `render.swift` renders it.
 
 The frost is grown, not drawn: `frost.metal` simulates ice crystals freezing in from
 two edges of a cold pane. To grow another corner (about half a minute):

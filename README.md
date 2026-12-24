@@ -24,7 +24,7 @@ Everything is click-through, so it never gets in the way.
 | :---: | :---: |
 | ![A lit Christmas tree with presents in the corner of the desktop](docs/tree.jpg) | ![Snow lying along the top of a window](docs/drifts.jpg) |
 | **Snow on the Dock** | **A visiting snowman** |
-| ![Snow lying along the Dock and a window, with drifts gathering in the corners of the screen](docs/dock.jpg) | ![A snowman in a top hat and red scarf beside the lit Christmas tree](docs/snowman.jpg) |
+| ![Snow lying along the Dock and a window, with drifts gathering in the corners of the screen](docs/dock.jpg) | ![A smiling snowman in a Santa hat and striped scarf beside the lit Christmas tree](docs/snowman.jpg) |
 | **Frost** | **Fireworks** |
 | ![Feathery frost in a corner of the screen](docs/frost.jpg) | ![Fireworks bursting over a dimmed desktop](docs/fireworks.jpg) |
 
@@ -70,7 +70,7 @@ It's plain Swift with no dependencies. Most of the art is made by code too:
 | --- | --- |
 | **Santa's team** | Sculpted in 3D, with fur grown hair by hair, and rendered in Blender ([`art/blender`](art/blender)) to a 20-frame gallop |
 | **Christmas tree** | Also Blender: 1.4 million needles, 330 fairy lights and six presents ([`tree.py`](art/blender/tree.py)) |
-| **Snowman** | Path traced, so light bounces about in the snow as it really does ([`art/snowman.metal`](art/snowman.metal)) |
+| **Snowman** | Modelled in Blender with crumbly snow, a plush hat, and a scarf knitted loop by loop ([`art/blender/snowman.py`](art/blender/snowman.py)) |
 | **Frost** | *Grown*, by simulating ice crystals freezing in from the edges of a cold pane ([`art/frost.metal`](art/frost.metal)) |
 | **Fireworks** | Every star follows its own path, with drag and gravity ([`Fireworks.swift`](Sources/Fireworks.swift)) |
 | **Icon** | Layers for Icon Composer, written by [`make-icon.mjs`](make-icon.mjs) |
