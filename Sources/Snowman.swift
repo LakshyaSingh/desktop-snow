@@ -10,8 +10,6 @@ final class Snowman {
     private let screen: NSScreen
     let frame: CGRect // of the screen
     private var window: NSPanel?
-    /// A full-screen app is in front.
-    var isCovered = false { didSet { if isCovered != oldValue { window?.fade(in: !isCovered) } } }
     private var body = CALayer()
     private var next: CFTimeInterval
     private var leaves: CFTimeInterval = 0
@@ -31,7 +29,6 @@ final class Snowman {
     }
 
     func tick(_ now: CFTimeInterval) {
-        guard !isCovered else { return }
         if window != nil, now > leaves { melt() } else if window == nil, now > next { arrive() }
     }
 
@@ -103,7 +100,7 @@ final class Snowman {
         w.hidesOnDeactivate = false
         w.isReleasedWhenClosed = false
         w.animationBehavior = .none
-        w.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+        w.collectionBehavior = .desktopsOnly
         w.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
         let art = CGRect(x: 24, y: place.minY, width: place.width, height: place.height)
         let view = FigureView(frame: CGRect(origin: .zero, size: room.size), outline: picture, art: art, label: "Snowman")
@@ -117,7 +114,6 @@ final class Snowman {
         }
         w.contentView = view
         w.setFrame(room.offsetBy(dx: frame.minX, dy: frame.minY), display: false)
-        w.alphaValue = isCovered ? 0 : 1
         w.orderFrontRegardless()
         window = w
         if let old { DispatchQueue.main.async { old.orderOut(nil) } }

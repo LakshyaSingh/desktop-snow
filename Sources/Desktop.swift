@@ -70,12 +70,6 @@ enum Dock {
         getRect(&r)
         return r.isEmpty || r.isInfinite || r.isNull ? nil : r
     }
-
-    /// How far to either side of the pointer icons grow, or show their names.
-    static var stir: CGFloat {
-        let d = UserDefaults(suiteName: "com.apple.dock")
-        return d?.bool(forKey: "magnification") == true ? max(60, d?.double(forKey: "largesize") ?? 100) * 1.2 : 45
-    }
 }
 
 /// The part of macOS that shows notifications.

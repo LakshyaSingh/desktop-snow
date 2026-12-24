@@ -13,27 +13,59 @@ enum FullScreen {
         return (unsafeBitCast(c, to: Connection.self), unsafeBitCast(s, to: Spaces.self))
     }()
 
-    static func screens() -> Set<CGDirectDisplayID> {
-        guard let calls, let list = calls.1(calls.0())?.takeRetainedValue() as? [[String: Any]] else { return [] }
-        let ids = NSScreen.screens.map { s in (s.displayID, CGDisplayCreateUUIDFromDisplayID(s.displayID).map { CFUUIDCreateString(nil, $0.takeRetainedValue()) as String } ?? "") }
-        return screens(in: list, ids: ids)
+    private static func list() -> [[String: Any]] { calls.flatMap { $0.1($0.0())?.takeRetainedValue() as? [[String: Any]] } ?? [] }
+    private static func ids() -> [(CGDirectDisplayID, String)] {
+        NSScreen.screens.map { s in (s.displayID, CGDisplayCreateUUIDFromDisplayID(s.displayID).map { CFUUIDCreateString(nil, $0.takeRetainedValue()) as String } ?? "") }
     }
 
-    /// With "Displays have separate Spaces" off, one entry stands for every screen.
-    nonisolated static func screens(in list: [[String: Any]], ids: [(CGDirectDisplayID, String)]) -> Set<CGDirectDisplayID> {
+    static func screens() -> Set<CGDirectDisplayID> { screens(in: list(), ids: ids()) }
+
+    /// The screens whose entry passes `test`. With "Displays have separate
+    /// Spaces" off, one entry stands for them all.
+    nonisolated static func screens(in list: [[String: Any]], ids: [(CGDirectDisplayID, String)],
+                                    where test: ([String: Any]) -> Bool = { ($0["Current Space"] as? [String: Any])?["type"] as? Int == 4 }) -> Set<CGDirectDisplayID> {
         var found: Set<CGDirectDisplayID> = []
-        for d in list where ((d["Current Space"] as? [String: Any])?["type"] as? Int) == 4 {
+        for d in list where test(d) {
             if d["Display Identifier"] as? String == "Main" { return Set(ids.map(\.0)) }
             for (id, uuid) in ids where uuid == d["Display Identifier"] as? String { found.insert(id) }
         }
         return found
     }
+
+    /// The full-screen Spaces one screen has, whether or not it's showing them.
+    nonisolated static func spaces(of screen: [String: Any]) -> Set<Int> {
+        Set((screen["Spaces"] as? [[String: Any]] ?? []).filter { $0["type"] as? Int == 4 }.compactMap { $0["id64"] as? Int })
+    }
+
+    // MARK: Before it happens
+
+    private typealias Heard = @convention(c) (UInt32, UnsafeMutableRawPointer?, Int, UnsafeMutableRawPointer?, UInt32) -> Void
+    private typealias Register = @convention(c) (UInt32, Heard, UInt32, UnsafeMutableRawPointer?) -> Int32
+    private static var known: Set<Int> = []
+    private static var entering: (Set<CGDirectDisplayID>) -> Void = { _ in }
+
+    /// Calls back as an app starts going full screen, before anything moves:
+    /// macOS makes the new Space first. Its own notification comes at the end.
+    static func watch(_ act: @escaping (Set<CGDirectDisplayID>) -> Void) {
+        entering = act
+        known = list().reduce(into: []) { $0.formUnion(spaces(of: $1)) }
+        guard let calls, let r = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "SLSRegisterConnectionNotifyProc") else { return }
+        let spaceCreated: UInt32 = 1327
+        _ = unsafeBitCast(r, to: Register.self)(calls.0(), { _, _, _, _, _ in
+            if Thread.isMainThread { MainActor.assumeIsolated { FullScreen.heard() } } else { DispatchQueue.main.async { FullScreen.heard() } }
+        }, spaceCreated, nil)
+    }
+
+    private static func heard() {
+        let all = list(), before = known
+        known = all.reduce(into: []) { $0.formUnion(spaces(of: $1)) }
+        let screens = screens(in: all, ids: ids()) { !spaces(of: $0).subtracting(before).isEmpty }
+        if !screens.isEmpty { entering(screens) }
+    }
 }
 
-extension NSWindow {
-    /// Steps aside for a full-screen app, or comes back.
-    func fade(in shows: Bool) {
-        if shows { alphaValue = 0 }
-        NSAnimationContext.runAnimationGroup { $0.duration = shows ? 0.5 : 0.2; animator().alphaValue = shows ? 1 : 0 }
-    }
+extension NSWindow.CollectionBehavior {
+    /// On every desktop but no full-screen Space: macOS slides the window away
+    /// with the desktop, and back again.
+    static let desktopsOnly: Self = [.canJoinAllSpaces, .stationary, .fullScreenNone, .ignoresCycle]
 }

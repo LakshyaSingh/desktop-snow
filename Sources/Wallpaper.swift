@@ -46,8 +46,6 @@ final class WallpaperSnow {
     private let screen: NSScreen
     let field: SnowField
     private var window: SnowWindow?
-    /// A full-screen app is in front.
-    var isCovered = false { didSet { if isCovered != oldValue { window?.fade(in: !isCovered) } } }
     private var cutout: Wallpaper.Cutout?
     private var shown: URL?
     private var calmAt: CFTimeInterval = 0 // no cutout before then: the wallpaper may still be changing
@@ -60,7 +58,6 @@ final class WallpaperSnow {
 
     /// Follows wallpaper changes; until a foreground is found, stays hidden.
     func tick(_ now: CFTimeInterval) {
-        guard !isCovered else { return }
         look()
         if window == nil, cutout != nil, now >= calmAt { open(); fadeIn() }
         guard let window, window.occlusionState.contains(.visible) else { return } // covered: nothing to do

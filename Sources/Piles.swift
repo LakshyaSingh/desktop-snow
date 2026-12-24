@@ -239,8 +239,6 @@ final class Piles {
             let low = p.box.maxY - 3, high = p.box.maxY + top + 7
             var reach: ClosedRange<CGFloat>?
             if let hit = Self.crossing(a, b, low, high) { reach = hit.lowerBound - 11...hit.upperBound + 11 }
-            // On the Dock, icons grow and show their names where the snow lies.
-            if id == Self.dock, p.box.contains(b) { reach = b.x - Dock.stir...b.x + Dock.stir }
             guard let reach, reach.upperBound > p.box.minX, reach.lowerBound < p.box.maxX else { continue }
             brush(id, reach, velocity: CGVector(dx: (b.x - a.x) / CGFloat(max(dt, 1 / 120)), dy: (b.y - a.y) / CGFloat(max(dt, 1 / 120))))
         }

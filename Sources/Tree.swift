@@ -19,8 +19,6 @@ final class Tree {
     private let screen: NSScreen
     let frame: CGRect // of the screen
     private var window: NSPanel?
-    /// A full-screen app is in front.
-    var isCovered = false { didSet { if isCovered != oldValue { window?.fade(in: !isCovered) } } }
     private var lights = CALayer()
     var clicked: () -> Void = {}
     var isLit: Bool { didSet { if isLit != oldValue { switchLights() } } }
@@ -39,7 +37,7 @@ final class Tree {
         w.hidesOnDeactivate = false
         w.isReleasedWhenClosed = false
         w.animationBehavior = .none
-        w.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+        w.collectionBehavior = .desktopsOnly
         w.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
         let view = FigureView(frame: CGRect(origin: .zero, size: size), outline: off, art: CGRect(origin: .zero, size: size), label: "Christmas tree")
         view.clicked = { [weak self] in self?.clicked() }
@@ -61,7 +59,6 @@ final class Tree {
         }
         w.contentView = view
         w.setFrame(place, display: false)
-        w.alphaValue = isCovered ? 0 : 1
         w.orderFrontRegardless()
         window = w
         if let old { DispatchQueue.main.async { old.orderOut(nil) } }
