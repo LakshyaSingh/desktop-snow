@@ -23,6 +23,8 @@ Everything is click-through, so it never gets in the way.
 | Christmas tree | Snowdrifts |
 | :---: | :---: |
 | ![A lit Christmas tree with presents in the corner of the desktop](docs/tree.jpg) | ![Snow lying along the top of a window](docs/drifts.jpg) |
+| **Snow on the Dock** | **A visiting snowman** |
+| ![Snow lying along the Dock and a window, with drifts gathering in the corners of the screen](docs/dock.jpg) | ![A snowman in a top hat and red scarf beside the lit Christmas tree](docs/snowman.jpg) |
 | **Frost** | **Fireworks** |
 | ![Feathery frost in a corner of the screen](docs/frost.jpg) | ![Fireworks bursting over a dimmed desktop](docs/fireworks.jpg) |
 
