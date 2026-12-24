@@ -230,6 +230,14 @@ final class Piles {
 
     // MARK: Sweeping
 
+    /// Where there's enough snow to sweep, with room for a fingertip.
+    var drifts: [CGRect] {
+        isHidden ? [] : order.compactMap { id in
+            guard let p = piles[id], p.room > 0, let top = p.heights.max(), top > 2 else { return nil }
+            return CGRect(x: p.box.minX, y: p.box.maxY - 2, width: p.box.width, height: max(26, top + 14))
+        }
+    }
+
     /// The pointer went from `a` to `b` in `dt` seconds. It pushes a little of
     /// the snow it touches ahead of it, and the rest crumbles off the edge.
     func sweep(from a: CGPoint, to b: CGPoint, dt: CFTimeInterval) {

@@ -454,12 +454,13 @@ final class SnowController: ObservableObject {
     private var desktops: [CGDirectDisplayID: WallpaperSnow] = [:]
     private var trees: [CGDirectDisplayID: Tree] = [:]
     private var snowmen: [CGDirectDisplayID: Snowman] = [:]
+    private var catchers: [CGDirectDisplayID: TouchCatcher] = [:] // on touch screens
     private let wind = Wind()
     private var timer: Timer?
     private var chase: Timer? // follows a window being dragged
     private var chaseUntil: CFTimeInterval = 0
     private var lastLook: CFTimeInterval = 0
-    private var pointer: (at: CGPoint, time: CFTimeInterval)?
+    private var pointer: (at: CGPoint, time: CFTimeInterval)?, finger: (at: CGPoint, time: CFTimeInterval)?
     private var depth: CGFloat = 0 // how far the snow has deepened while nobody was here
     private var backAt: CFTimeInterval = 0, buryUntil: CFTimeInterval = 0
     private var leftAt: Date? // when the screen went to sleep or was locked
@@ -601,6 +602,7 @@ final class SnowController: ObservableObject {
             if f.advance(to: now) { w.snow.show(f, fps: fps) }
         }
         snowmen.values.forEach { $0.tick(now) }
+        aimCatchers()
         if hasFireworks, !isStill, Fireworks.isMidnight() { lightFireworks() }
         desktops.values.forEach { $0.tick(now) }
     }
@@ -702,9 +704,36 @@ final class SnowController: ObservableObject {
         chase = t
     }
 
+    /// A finger is on something that can be touched; see TouchCatcher.
+    private func touched(_ id: CGDirectDisplayID, at p: CGPoint, _ phase: TouchCatcher.Phase) {
+        guard !covered.contains(id), let d = decor[id] else { return }
+        let now = CACurrentMediaTime(), last = finger
+        finger = phase == .ended ? nil : (p, now)
+        pointer = nil // the trackpad's starts afresh
+        switch phase {
+        case .began: d.frost?.touch(at: p); d.lights?.pointer(at: p)
+        case .moved:
+            d.frost?.pointer(at: p, radius: Frost.finger)
+            d.lights?.pointer(at: p)
+            if let last { d.piles?.sweep(from: last.at, to: p, dt: now - last.time) }
+        case .ended: d.frost?.lift(); d.lights?.lift()
+        }
+    }
+
+    /// Tells the catchers where there's something to touch. What has just been
+    /// wiped can still be rubbed for a moment.
+    private func aimCatchers() {
+        for c in catchers.values { c.settle() }
+        for (id, c) in catchers where !c.isTouching && CACurrentMediaTime() - c.touchedAt > 1.5 {
+            guard !covered.contains(id), let d = decor[id] else { c.areas = []; continue }
+            c.areas = (d.frost?.ice ?? []) + (d.piles?.drifts ?? []) + [d.lights?.area].compactMap { $0 }
+        }
+    }
+
     private func pointerMoved() {
         let p = NSEvent.mouseLocation, now = CACurrentMediaTime(), last = pointer
         pointer = (p, now)
+        catchers.values.forEach { $0.pointer(at: CGPoint(x: p.x - $0.frame.minX, y: p.y - $0.frame.minY)) }
         for screen in NSScreen.screens {
             guard !covered.contains(screen.displayID), let d = decor[screen.displayID] else { continue }
             let local = CGPoint(x: p.x - screen.frame.minX, y: p.y - screen.frame.minY)
@@ -799,8 +828,9 @@ final class SnowController: ObservableObject {
             desktops.values.forEach { $0.close() }
             trees.values.forEach { $0.close() }
             snowmen.values.forEach { $0.close() }
+            catchers.values.forEach { $0.close() }
             hush()
-            (fields, decor, desktops, trees, snowmen) = ([:], [:], [:], [:], [:])
+            (fields, decor, desktops, trees, snowmen, catchers) = ([:], [:], [:], [:], [:], [:])
             return retire(old)
         }
         welcomeBack()
@@ -810,8 +840,15 @@ final class SnowController: ObservableObject {
         for (id, d) in desktops where !hasWallpaperSnow || !hasSnowfall || isSaving || isStill || d.frame != screens.first(where: { $0.displayID == id })?.frame { d.close(); desktops[id] = nil }
         for (id, t) in trees where !hasTree || !ids.contains(id) || t.frame != screens.first(where: { $0.displayID == id })?.frame { t.close(); trees[id] = nil }
         for (id, s) in snowmen where !hasTree || !ids.contains(id) || s.frame != screens.first(where: { $0.displayID == id })?.frame { s.close(); snowmen[id] = nil }
+        let isTouchable = hasFrost || hasLights || hasPiles
+        for (id, c) in catchers where !isTouchable || c.frame != screens.first(where: { $0.displayID == id && $0.hasTouch })?.frame { c.close(); catchers[id] = nil }
         for screen in screens {
             let id = screen.displayID, size = screen.frame.size
+            if isTouchable, screen.hasTouch, catchers[id] == nil {
+                catchers[id] = TouchCatcher(screen: screen, touched: { [weak self] in self?.touched(id, at: $0, $1) }, pointed: { [weak self] in self?.pointerMoved() })
+                catchers[id]?.goBehind(trees[id]?.number)
+                catchers[id]?.goBehind(snowmen[id]?.number)
+            }
             if hasTree {
                 if trees[id] == nil {
                     let t = Tree(screen: screen, isLit: isTreeLit)

@@ -1,7 +1,7 @@
 import AppKit
 
 /// Real-looking frost in the corners of the screen.
-/// The pointer wipes them away and they slowly freeze over again. Split into
+/// The pointer or a finger wipes them away and they slowly freeze over again. Split into
 /// tiles so a wipe only redraws what it touched.
 @MainActor
 final class Frost {
@@ -13,7 +13,12 @@ final class Frost {
         var parted: CGImage? // the same ice, kept off the tree
         var isParted = false
         var pristine: CGImage { isParted ? parted ?? whole : whole }
-        var thaw = 0 // steps left until frozen over again
+        var thaw = 0 { didSet { if thaw == 0 { wiped = [] } } } // steps left until frozen over again
+        var wiped: Set<Int> = [] // which spots of `spots` are clear
+        lazy var spots: [CGRect] = {
+            let n = max(1, (frame.width / 24).rounded()), m = max(1, (frame.height / 24).rounded()), w = frame.width / n, h = frame.height / m
+            return (0..<Int(n * m)).map { CGRect(x: frame.minX + CGFloat($0 % Int(n)) * w, y: frame.minY + CGFloat($0 / Int(n)) * h, width: w, height: h) }
+        }()
         var layer = CALayer()
         init?(frame: CGRect, pristine: CGImage) {
             guard let c = CGContext(data: nil, width: pristine.width, height: pristine.height, bitsPerComponent: 8, bytesPerRow: 0,
@@ -120,12 +125,24 @@ final class Frost {
         }
     }
 
+    /// Where there's ice to touch. What it covered can be reached once it's wiped away.
+    var ice: [CGRect] {
+        tiles.flatMap { t in
+            banners.contains { $0.intersects(t.frame) } ? [] : t.wiped.isEmpty ? [t.frame] : t.spots.indices.filter { !t.wiped.contains($0) }.map { t.spots[$0] }
+        }
+    }
+
+    /// A finger came down, and melts the spot under it.
+    func touch(at p: CGPoint) { last = p; pointer(at: p, radius: Self.finger) }
+    func lift() { last = nil }
+    static let finger: CGFloat = 42
+
     /// The pointer moved: melt a path between here and where it was.
-    func pointer(at p: CGPoint) {
+    func pointer(at p: CGPoint, radius r: CGFloat = 30) {
         defer { last = p }
         let edge = min(p.x, p.y, size.width - p.x, size.height - p.y)
         guard edge > -40, edge < 190, let from = last else { return }
-        let r: CGFloat = 30, reach = CGRect(x: min(from.x, p.x), y: min(from.y, p.y), width: abs(from.x - p.x), height: abs(from.y - p.y)).insetBy(dx: -r, dy: -r)
+        let reach = CGRect(x: min(from.x, p.x), y: min(from.y, p.y), width: abs(from.x - p.x), height: abs(from.y - p.y)).insetBy(dx: -r, dy: -r)
         guard reach.width < 700, reach.height < 700 else { return }
         let steps = max(1, Int(hypot(p.x - from.x, p.y - from.y) / 10))
         quietly {
@@ -134,6 +151,7 @@ final class Frost {
                 for i in 0...steps {
                     let u = CGFloat(i) / CGFloat(steps), c = CGPoint(x: from.x + (p.x - from.x) * u - t.frame.minX, y: from.y + (p.y - from.y) * u - t.frame.minY)
                     t.ctx.drawRadialGradient(Self.melt, startCenter: c, startRadius: 0, endCenter: c, endRadius: r, options: [])
+                    for (n, s) in t.spots.enumerated() where hypot(s.midX - t.frame.minX - c.x, s.midY - t.frame.minY - c.y) < r * 0.7 { t.wiped.insert(n) }
                 }
                 t.thaw = 28
                 t.layer.contents = t.ctx.makeImage()

@@ -11,8 +11,8 @@
 - **Deeper while you're away.** Take a break and you'll come back to a buried desktop, with drifts along the foot of the screen. They shrink back about a minute after you return.
 - **Santa.** A gilded sleigh and four galloping reindeer, with sleigh bells and a "Ho ho ho!". He visits more often on Christmas Eve.
 - **A Christmas tree** in the corner of your desktop. It stays behind your windows, its presents peeking out beside the Dock. Click it to light it up. Now and then a snowman turns up beside it.
-- **Frost.** Ice creeps in from the corners. Wipe it away with your pointer and it slowly freezes over again.
-- **String lights** under the menu bar that twinkle, and swing out of the way of your pointer.
+- **Frost.** Ice creeps in from the corners. Wipe it away with your pointer, or your finger on a Mac with a touch screen, and it slowly freezes over again.
+- **String lights** under the menu bar that twinkle, and swing out of the way of your pointer or finger.
 - **Snow inside your wallpaper.** Flakes pass *behind* whatever stands in the foreground of the picture.
 - **Fireworks** at midnight on New Year's Eve, or whenever you like.
 

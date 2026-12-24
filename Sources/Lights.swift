@@ -1,7 +1,7 @@
 import AppKit
 
 /// A string of bulbs hanging under the menu bar. Each bulb twinkles on its own
-/// endless loop, so nothing here wakes the app; near the pointer they swing
+/// endless loop, so nothing here wakes the app; near the pointer or a finger they swing
 /// out of the way.
 @MainActor
 final class Lights {
@@ -83,6 +83,12 @@ final class Lights {
         cord.strokeEnd = min(1, (end ?? width + 5) / (width + 5)) // fades and draws back by itself
         for (b, l) in zip(plan, layers) { l.opacity = b.x > (end ?? .infinity) - 14 ? 0 : 1 }
     }
+
+    /// Where the bulbs hang.
+    var area: CGRect? { isHidden ? nil : CGRect(x: 0, y: top - 38, width: min(width, end ?? width), height: 38) }
+
+    /// The finger lifted: they swing back.
+    func lift() { pointer(at: CGPoint(x: 0, y: -1000)) }
 
     func pointer(at p: CGPoint) {
         guard !layers.isEmpty else { return }
