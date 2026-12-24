@@ -1,5 +1,6 @@
 # A round, cheerful snowman in packed snow, with a plush Santa hat and a striped scarf knitted loop by loop.
 # Blender -b --factory-startup -P snowman.py -- <width> <samples> <out.png> [scene.blend]
+# Renders two pictures, so he can hop: him in <out.png>, and the mound he stands on in <out>-mound.png.
 import bpy, numpy as np, math, os, sys, time
 import openvdb as vdb
 from mathutils import Vector
@@ -64,13 +65,17 @@ def polygonise(fn,lo,hi,vox):
     for i in range(0,len(ax[0]),24): F[i:i+24]=fn(np.stack(np.meshgrid(ax[0][i:i+24],ax[1],ax[2],indexing='ij'),-1))
     g=vdb.FloatGrid(background=.2); g.copyFromArray(F); p,t,q=g.convertToPolygons(0.,0.); return p*vox+np.array(lo),np.asarray(q)[:,::-1]
 def normals(fn,p,e=.004): return unit(np.stack([fn(p+np.eye(3)[k]*e)-fn(p-np.eye(3)[k]*e) for k in range(3)],-1))
-# ── The body: three rolled balls, patted together, on a trodden mound
+# ── The body: rolled balls, patted together. The trodden mound under it is separate
 FACE=-13.; HC=A(0,-.02,1.575); HR=.50
 def ball(p,c,r): q=(p-c)/np.array(r); k=np.linalg.norm(q,axis=-1); return (k-1)*min(r)
 def core(p):
     d=smin(ball(p,A(0,0,.70),(.665,.625,.635)),ball(p,HC,(.555,.515,.49)),.05)
     for x in (-1,1): d=smin(d,ball(p,A(x*.335,-.33,.165),(.235,.27,.165)),.035)
-    q=np.linalg.norm(p[...,:2]*A(.95,1.),axis=-1)+.05*noise(p*2.6,32); m=p[...,2]-(.135*(1-ss(.35,.99,q))-.075); return smin(d,m*.8,.06)
+    return d
+def mound(p): # with a hollow where each foot stands
+    q=np.linalg.norm(p[...,:2]*A(.95,1.),axis=-1)+.05*noise(p*2.6,32); d=(p[...,2]-(.25*(1-ss(.42,1.02,q))-.19))*.8+.016*noise(p*2.3,1)+.011*noise(p*5.1,2)
+    for x in (-1,1): d=-smin(-d,ball(p,A(x*.335,-.33,.185),(.235,.27,.165)),.05)
+    return d
 SEAT=[] # things pressed into the snow: point, radius, depth
 def shape(p):
     d=core(p)+.016*noise(p*2.3,1)+.011*noise(p*5.1,2)
@@ -82,7 +87,7 @@ eyes=[way(FACE+a*23.5,7.5) for a in (-1,1)]; grin=[way(FACE+a,e) for a,e in ((-2
 eyeP=[hit(HC,d) for d in eyes]; grinP=[hit(HC,d) for d in grin]; noseP=hit(HC,NOSE); btnD=[way(-7,0)]*2; btnP=[hit(A(0,0,z),btnD[0]) for z in (.93,.68)]
 SH=[A(-.55,-.10,1.02),A(.56,-.10,.98)]; ARM=[unit(A(-1,-.16,.80)),unit(A(1,-.20,-.52))]; armP=[hit(A(0,0,.95),unit(q-A(0,0,.95))) for q in SH]
 SEAT+=[(p,.070,.014) for p in eyeP]+[(p,.027,.008) for p in grinP]+[(noseP,.085,.004)]+[(p,.068,.016) for p in btnP]+[(p,.045,.018) for p in armP]
-P,Q=polygonise(shape,(-1.13,-1.08,-.02),(1.13,1.08,2.23),VOX); N=normals(shape,P)
+P,Q=polygonise(shape,(-1.13,-1.08,-.06),(1.13,1.08,2.23),VOX); N=normals(shape,P)
 def rough(p,seed=0): # crumbly where it was rolled, smoother where hands patted it
     pat=ss(-.25,.45,noise(p*3.1,20+seed)+.35*noise(p*8,21+seed)); a=np.abs(noise(p*13,22+seed)); b=np.abs(noise(p*31,23+seed)); c=np.abs(noise(p*70,24+seed)); pit=ss(.30,.75,noise(p*21,25+seed))
     return (.020*(a-.2)+.0135*(b-.2)+.0078*(c-.2)+.0042*(np.abs(noise(p*140,26+seed))-.2))*(.30+.62*pat)-.010*pit*(.15+pat), pat
@@ -92,7 +97,8 @@ def crumbs(name,P,N,weight,count,size):
     V,T=ico(2); k=rng.choice(len(P),count,p=weight/weight.sum()); s=size[0]*(size[1]/size[0])**(rng.random(count)**2.6); S=V[None]*(1+.75*noise(V[None]*1.35+rng.random((count,1,3))*90,5)[...,None]); S=S*(s[:,None]*(.6+.75*rng.random((count,3))))[:,None]
     X=P[k][:,None]+N[k][:,None]*(s*.12)[:,None,None]+S; return mesh(name,X.reshape(-1,3),(T[None]+np.arange(count)[:,None,None]*len(V)).reshape(-1,3),GRAIN)
 joint=1.2*ss(.24,.05,P[:,2])*ss(1.0,.75,np.hypot(P[:,0],P[:,1])); up=.35+np.clip(N[:,2],0,1); crumbs('crumbs',P,N,(.02+joint+.30*pat**2)*up*(.04+ss(.05,.45,noise(P*4.3,30)+.5*noise(P*15,31))),62000,(.0012,.0072))
-crumbs('clods',P,N,ss(.16,.03,P[:,2])*ss(.98,.7,np.hypot(P[:,0],P[:,1]))*(P[:,2]>-.004),420,(.007,.030))
+P,Q=polygonise(mound,(-1.13,-1.08,-.15),(1.13,1.08,.16),VOX); N=normals(mound,P); h,pat=rough(P); P=P+N*h[:,None]; far=np.hypot(P[:,0],P[:,1]); up=(P[:,2]>-.03)*np.clip(N[:,2],0,1)
+GROUND=[mesh('mound',P,Q,SNOW),crumbs('grit',P,N,up*ss(1.0,.75,far)+1e-9,16000,(.0012,.0072)),crumbs('clods',P,N,up*ss(.98,.7,far)+1e-9,420,(.007,.030))]
 # ── Coal, broken along flat faces
 coal=Mat('coal',(.017,.016,.017),Roughness=.3,Specular_IOR_Level=.6,Coat_Weight=.45,Coat_Roughness=.12); coal.bump(coal.tex(48,6,.65),.55,.006).bump(coal.tex(190,3),.3,.002).ramp(coal.tex(26),(.22,)*3,(.62,)*3,to='Roughness')
 CV,CT=ico(6)
@@ -197,4 +203,8 @@ cy=sc.cycles; cy.device='GPU'; cy.samples=SPP; cy.use_denoising=True; cy.denoisi
 sc.render.film_transparent=True; sc.render.resolution_x=W; sc.render.resolution_y=H; sc.render.image_settings.file_format='PNG'; sc.render.image_settings.color_mode='RGBA'; sc.render.image_settings.color_depth='8'; sc.render.filepath=out; sc.view_settings.view_transform='Khronos PBR Neutral'; sc.view_settings.exposure=float(os.environ.get('EV','0'))
 if len(arg)>3: bpy.ops.wm.save_as_mainfile(filepath=arg[3],compress=True)
 if os.environ.get('CHECK'): sys.exit()
-bpy.ops.render.render(write_still=True); print('done %.1fs'%(time.time()-T0))
+for o in GROUND: o.is_holdout=True # him, with the snow in front of his feet cut away
+bpy.ops.render.render(write_still=True)
+for o in sc.collection.objects: # the mound, softly in his shade as he hops
+    if o.type not in ('LIGHT','CAMERA'): o.is_holdout=False; o.visible_camera=o in GROUND; o.location.z+=0 if o in GROUND else .2
+sc.render.filepath=out[:-4]+'-mound.png'; bpy.ops.render.render(write_still=True); print('done %.1fs'%(time.time()-T0))

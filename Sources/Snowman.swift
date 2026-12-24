@@ -5,12 +5,13 @@ import AppKit
 @MainActor
 final class Snowman {
     private static let height: CGFloat = 210
-    private static let picture = asset("snowman")
+    private static let picture = asset("snowman"), mound = asset("snowman-mound")
 
     private let screen: NSScreen
     let frame: CGRect // of the screen
     private var window: NSPanel?
-    private var body = CALayer()
+    private var body = CALayer() // him and the mound he stands on
+    private var man = CALayer()
     private var next: CFTimeInterval
     private var leaves: CFTimeInterval = 0
     var isStill = false // for Reduce Motion
@@ -71,9 +72,9 @@ final class Snowman {
         DispatchQueue.main.asyncAfter(deadline: .now() + time) { w?.orderOut(nil) }
     }
 
-    /// Clicked: a hop and a wobble.
+    /// Clicked: a hop and a wobble. The mound stays where it is.
     private func hop() {
-        guard !isStill, body.animation(forKey: "hop") == nil else { return }
+        guard !isStill, man.animation(forKey: "hop") == nil else { return }
         let up = CAKeyframeAnimation(keyPath: "transform.translation.y")
         (up.values, up.keyTimes) = ([0, 0, 26, 0, 7, 0], [0, 0.14, 0.38, 0.62, 0.78, 0.92])
         up.timingFunctions = [.linear, .easeOut, .easeIn, .easeOut, .easeIn].map { CAMediaTimingFunction(name: $0) }
@@ -83,7 +84,7 @@ final class Snowman {
         (sway.values, sway.keyTimes) = ([0, 0.05, -0.04, 0.02, 0], [0, 0.38, 0.66, 0.84, 1])
         let all = CAAnimationGroup()
         (all.animations, all.duration) = ([up, squash, sway], 0.9)
-        body.add(all, forKey: "hop")
+        man.add(all, forKey: "hop")
     }
 
     /// Puts him in a fresh window; see SnowController.spaceChanged.
@@ -109,7 +110,14 @@ final class Snowman {
         quietly {
             body = CALayer()
             body.anchorPoint = CGPoint(x: 0.5, y: 0)
-            (body.contents, body.frame, body.contentsGravity, body.minificationFilter) = (picture, art, .resizeAspect, .trilinear)
+            body.frame = art
+            man = CALayer()
+            man.anchorPoint = CGPoint(x: 0.5, y: 0.035) // his feet
+            let ground = CALayer()
+            for (l, image) in [(ground, Self.mound), (man, picture)] {
+                (l.contents, l.frame, l.contentsGravity, l.minificationFilter) = (image, body.bounds, .resizeAspect, .trilinear)
+                body.addSublayer(l)
+            }
             view.layer?.addSublayer(body)
         }
         w.contentView = view

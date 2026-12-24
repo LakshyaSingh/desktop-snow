@@ -24,6 +24,9 @@ finely the snow is modelled; it takes about two minutes:
 
     VOX=.005 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P blender/snowman.py -- 1600 200 /tmp/snowman.png
     sips -Z 480 /tmp/snowman.png --out snowman/snowman.png
+    sips -Z 480 /tmp/snowman-mound.png --out snowman/snowman-mound.png
+
+The mound under him is a picture of its own, so it stays put when he hops.
 
 An earlier, simpler one is still here in `snowman.metal`; `render.swift` renders it.
 
