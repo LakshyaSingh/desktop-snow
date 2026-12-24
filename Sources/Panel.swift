@@ -87,7 +87,7 @@ if !snow.isSnowing {
     }
 
     private var footer: some View {
-        HStack {
+        HStack(spacing: 16) {
             Button { withAnimation(.easeInOut(duration: 0.2)) { showsOptions.toggle() } } label: {
                 HStack(spacing: 5) {
                     Text("Options")
@@ -100,7 +100,6 @@ if !snow.isSnowing {
             if snow.newVersion == nil {
                 Button(snow.updateNote ?? "Check for Updates", action: snow.checkForUpdateNow).contentTransition(.opacity)
                     .animation(.easeInOut(duration: 0.2), value: snow.updateNote)
-                Spacer()
             }
             Button("Quit") { NSApp.terminate(nil) }.keyboardShortcut("q")
         }
