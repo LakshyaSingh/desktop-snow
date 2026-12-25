@@ -55,16 +55,29 @@ final class Piles {
 
     /// Mission Control shrinks the windows but not the snow, so it steps out of sight.
     private var isHidden = false {
-        didSet { if isHidden != oldValue { root.opacity = isHidden ? 0 : 1 } } // fades
+        didSet {
+            guard isHidden != oldValue else { return }
+            CATransaction.begin()
+            CATransaction.setAnimationDuration(isHidden ? 0.06 : 0.16) // gone before the windows get going
+            root.opacity = isHidden ? 0 : 1
+            CATransaction.commit()
+        }
     }
+    private var flying: [Int: CGRect] = [:] // where windows were at the last look, while it's hidden
 
     // MARK: Where it lies
 
     /// Takes in the latest window positions. Returns the windows that moved.
     @discardableResult
     func update(_ desktop: Desktop, now: CFTimeInterval, spaceChanged: Bool = false) -> Set<Int> {
-        if desktop.isOverview { isHidden = true; calmUntil = now + 0.9; return [] }
-        if isHidden, now < calmUntil - 0.4 { return [] }
+        if isHidden || desktop.isOverview {
+            let last = flying
+            flying = Dictionary(desktop.windows.map { ($0.id, $0.rect) }, uniquingKeysWith: { a, _ in a })
+            if desktop.isOverview { isHidden = true; calmUntil = now + 0.9; return [] }
+            // Back as soon as the windows have all but landed.
+            let still = flying.filter { id, r in last[id].map { hypot($0.minX - r.minX, $0.maxY - r.maxY) > 3 } ?? false }
+            if now < calmUntil, !still.isEmpty { return Set(still.keys) }
+        }
         var moved: Set<Int> = []
         var knocked: [(pile: Pile, id: Int, share: CGFloat, velocity: CGVector)] = []
         // A window that fills the screen has no gap above it, so its snow lies in

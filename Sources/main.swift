@@ -536,6 +536,11 @@ final class SnowController: ObservableObject {
             MainActor.assumeIsolated { self?.desktops.values.forEach { $0.appearanceChanged() } }
         }
         FullScreen.watch { [weak self] in self?.makeWay($0) }
+        FullScreen.watchOverview { [weak self] in
+            guard let self, self.isRunning, self.hasPiles || self.hasLights else { return }
+            self.lookAtWindows()
+            self.follow(CACurrentMediaTime(), for: 0.8)
+        }
         DispatchQueue.main.async { self.rebuild(); self.checkForUpdate() }
     }
 
@@ -693,13 +698,13 @@ final class SnowController: ObservableObject {
         if lookAtWindows() { follow(now) }
     }
 
-    private func follow(_ now: CFTimeInterval) {
-        chaseUntil = now + 0.4
+    private func follow(_ now: CFTimeInterval, for time: CFTimeInterval = 0.4) {
+        chaseUntil = max(chaseUntil, now + time)
         guard chase == nil else { return }
         let t = Timer(timeInterval: 1 / 60, repeats: true) { [weak self] timer in
             MainActor.assumeIsolated {
                 guard let self, CACurrentMediaTime() < self.chaseUntil else { timer.invalidate(); self?.chase = nil; return }
-                if self.lookAtWindows() { self.chaseUntil = CACurrentMediaTime() + 0.4 }
+                if self.lookAtWindows() { self.chaseUntil = max(self.chaseUntil, CACurrentMediaTime() + 0.4) }
             }
         }
         RunLoop.main.add(t, forMode: .common)

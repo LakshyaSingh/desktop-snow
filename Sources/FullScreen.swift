@@ -43,6 +43,7 @@ enum FullScreen {
     private typealias Register = @convention(c) (UInt32, Heard, UInt32, UnsafeMutableRawPointer?) -> Int32
     private static var known: Set<Int> = []
     private static var entering: (Set<CGDirectDisplayID>) -> Void = { _ in }
+    private static var overview: () -> Void = {}
 
     /// Calls back as an app starts going full screen, before anything moves:
     /// macOS makes the new Space first. Its own notification comes at the end.
@@ -54,6 +55,20 @@ enum FullScreen {
         _ = unsafeBitCast(r, to: Register.self)(calls.0(), { _, _, _, _, _ in
             if Thread.isMainThread { MainActor.assumeIsolated { FullScreen.heard() } } else { DispatchQueue.main.async { FullScreen.heard() } }
         }, spaceCreated, nil)
+    }
+
+    /// Calls back as Mission Control or App Exposé opens and as it starts to
+    /// close, before any window moves, and again once it's done. Without it,
+    /// the regular look at the windows still notices, only later.
+    static func watchOverview(_ act: @escaping () -> Void) {
+        overview = act
+        guard let calls, let r = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "SLSRegisterConnectionNotifyProc") else { return }
+        let turned: UInt32 = 1508, spaceDestroyed: UInt32 = 1326
+        for event in [turned, spaceDestroyed] {
+            _ = unsafeBitCast(r, to: Register.self)(calls.0(), { _, _, _, _, _ in
+                if Thread.isMainThread { MainActor.assumeIsolated { FullScreen.overview() } } else { DispatchQueue.main.async { FullScreen.overview() } }
+            }, event, nil)
+        }
     }
 
     private static func heard() {
