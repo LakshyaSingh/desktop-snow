@@ -515,6 +515,7 @@ final class SnowController: ObservableObject {
         hasSounds = flag("sounds")
         hasWallpaperSnow = flag("wallpaperSnow")
         checksForUpdates = flag("updates")
+        updateNote = Updater.justUpdated().map { "Updated to \($0)" }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
                                                           object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {

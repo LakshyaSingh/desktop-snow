@@ -1,8 +1,8 @@
 import AppKit
 
 /// Asks GitHub about once a day whether there's a newer version. It sends
-/// nothing about you, downloads nothing, and can be turned off in Options. It
-/// also asks whenever you choose Check for Updates.
+/// nothing about you, downloads nothing until you click Update, and can be
+/// turned off in Options. It also asks whenever you choose Check for Updates.
 @MainActor
 enum Updates {
     static let page = URL(string: "https://github.com/LakshyaSingh/desktop-snow/releases/latest")!

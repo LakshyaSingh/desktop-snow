@@ -367,21 +367,52 @@ struct ActionButton<Icon: View>: View {
 /// Shown only when there's a newer version.
 struct UpdateRow: View {
     let version: String
+    @ObservedObject private var updater = Updater.shared
+    private static let blue = Color(red: 0.22, green: 0.52, blue: 0.96)
+
+    private var title: String { updater.step == .failed ? "Couldn’t update" : "Desktop Snow \(version) is out" }
+    private var note: String {
+        switch updater.step {
+        case .ready: "You have \(Updates.current)"
+        case .downloading(let share): "Downloading… \(Int(share * 100))%"
+        case .installing: "Installing. It’ll reopen by itself."
+        case .failed: "You still have \(Updates.current)"
+        }
+    }
+
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 1) {
-                Text("Desktop Snow \(version) is out").font(.system(size: 12.5, weight: .semibold))
-                Text("You have \(Updates.current)").font(.system(size: 11)).foregroundStyle(.secondary)
+                Text(title).font(.system(size: 12.5, weight: .semibold))
+                Text(note).font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary)
             }
             Spacer()
-            Button { NSWorkspace.shared.open(Updates.page) } label: {
-                Text("Get it").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
-                    .padding(.horizontal, 13).padding(.vertical, 5).background(Capsule().fill(Color(red: 0.22, green: 0.52, blue: 0.96))).contentShape(Capsule())
+            switch updater.step {
+            case .ready:
+                if Updater.canInstall { button("Update") { updater.update(to: version) } } else { button("Get it", openPage) }
+            case .downloading(let share):
+                ZStack {
+                    Circle().stroke(Self.blue.opacity(0.22), lineWidth: 2.5)
+                    Circle().trim(from: 0, to: max(0.03, share)).stroke(Self.blue, style: StrokeStyle(lineWidth: 2.5, lineCap: .round)).rotationEffect(.degrees(-90))
+                        .animation(.easeOut(duration: 0.25), value: share)
+                }
+                .frame(width: 20, height: 20).padding(.trailing, 4).accessibilityHidden(true)
+            case .installing: ProgressView().controlSize(.small).padding(.trailing, 4)
+            case .failed: button("Get it", openPage)
             }
-            .buttonStyle(PressStyle())
         }
-        .padding(.horizontal, 12).padding(.vertical, 9)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(red: 0.22, green: 0.52, blue: 0.96).opacity(0.12)))
+        .frame(minHeight: 32)
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Self.blue.opacity(0.12)))
+    }
+
+    private func openPage() { NSWorkspace.shared.open(Updates.page) }
+    private func button(_ title: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
+                .padding(.horizontal, 13).padding(.vertical, 5).background(Capsule().fill(Self.blue)).contentShape(Capsule())
+        }
+        .buttonStyle(PressStyle())
     }
 }
 

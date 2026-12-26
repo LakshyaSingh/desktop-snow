@@ -58,7 +58,7 @@ Snow is slow, so there's no need to work hard at it.
 
 ## Privacy
 
-It collects nothing. About once a day it asks GitHub whether there's a newer version, and tells you in the menu if there is; you can turn that off under **Options**. It also asks when you click **Check for Updates**. It never goes online for anything else.
+It collects nothing. About once a day it asks GitHub whether there's a newer version, and tells you in the menu if there is; you can turn that off under **Options**. It also asks when you click **Check for Updates**. When you click **Update**, it downloads the new version from GitHub, checks that it's genuine, and reopens. It never goes online for anything else.
 
 To let snow settle, it reads the *positions* of your windows and the Dock, never what's in them, and it asks for no special permissions. The wallpaper's foreground is found on your Mac with Apple's Vision framework. It keeps a small log of its own events in `~/Library/Logs/DesktopSnow.log`.
 
